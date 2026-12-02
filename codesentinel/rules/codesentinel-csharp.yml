@@ -1,0 +1,99 @@
+# CodeSentinel's own rules for C# / ASP.NET, added after comparing with a Checkmarx scan of an ASP.NET Core +
+# Angular application. Semgrep's community C# rules cover little of this.
+rules:
+  - id: codesentinel.csharp.insecure-randomness
+    languages: [regex]
+    severity: WARNING
+    paths: {include: ["*.cs"]}
+    message: >-
+      System.Random is predictable - anyone who sees a few values can work out the next ones. Do not use it for
+      OTPs, passwords, tokens or IDs. Use RandomNumberGenerator.GetInt32(min, max) or
+      RandomNumberGenerator.GetBytes(n) from System.Security.Cryptography.
+    metadata:
+      category: security
+      cwe: ["CWE-330: Use of Insufficiently Random Values"]
+      confidence: MEDIUM
+    pattern-either:
+      - pattern-regex: \bnew\s+(?:System\.)?Random\s*\(
+      - pattern-regex: \b\w*[Rr]and(?:om)?\w*\.Next(?:Bytes|Double|Int64)?\s*\(
+      - pattern-regex: \bRandom\.Shared\.Next\w*\s*\(
+
+  - id: codesentinel.csharp.log-forging
+    languages: [regex]
+    severity: INFO
+    paths: {include: ["*.cs"]}
+    message: >-
+      A value from the request is written into the log as part of the message text. A user can put line breaks
+      or fake entries in it to forge or hide log lines, and personal data (emails, phone numbers) ends up in the
+      logs. Use structured logging placeholders - _logger.LogError(ex, "SendOtp failed for {Email}", dto.Email) -
+      and avoid logging personal data.
+    metadata:
+      category: security
+      cwe: ["CWE-117: Improper Output Neutralization for Logs"]
+      confidence: MEDIUM
+    pattern-either:
+      - pattern-regex: \b\w*[Ll]og\w*\.(?:Log\w*|Info\w*|Warn\w*|Error|Debug|Trace|Fatal|Critical|Write)\s*\([^;]*\$"[^"]*\{(?:dto|request|req|model|input|param|user|data|obj)\w*\.?
+      - pattern-regex: \b\w*[Ll]og\w*\.(?:Log\w*|Info\w*|Warn\w*|Error|Debug|Trace|Fatal|Critical|Write)\s*\([^;]*"\s*\+\s*(?:dto|request|req|model|input|param|user|data)\w*
+
+  - id: codesentinel.csharp.path-from-variable
+    languages: [regex]
+    severity: INFO
+    paths: {include: ["*.cs"]}
+    message: >-
+      A file is opened or saved with a path built from a variable. If any part of it comes from the request, the
+      database or an uploaded file name, '..' sequences can reach files outside the intended folder (path
+      traversal). Use Path.GetFileName() on names from outside, build the full path with Path.GetFullPath() and
+      check it still starts with the allowed folder.
+    metadata:
+      category: security
+      cwe: ["CWE-22: Improper Limitation of a Pathname to a Restricted Directory ('Path Traversal')"]
+      confidence: LOW
+    pattern-either:
+      - pattern-regex: \bnew\s+(?:FileStream|StreamReader|StreamWriter|FileInfo)\s*\(\s*(?!@?")[\w.]*(?i:path|file|name|dir|folder)\w*\s*[,)]
+      - pattern-regex: \b(?:System\.IO\.)?File\.(?:ReadAll\w+|WriteAll\w+|Open\w*|Delete|Copy|Move|AppendAll\w+|Create)\s*\(\s*(?!@?")[\w.]*(?i:path|file|name|dir|folder)\w*\s*[,)]
+
+  - id: codesentinel.csharp.cookie-flags-off
+    languages: [regex]
+    severity: WARNING
+    paths: {include: ["*.cs"]}
+    message: >-
+      A cookie is configured without HttpOnly or Secure. Scripts on the page can then read it (an XSS becomes
+      account takeover) or it is sent over plain HTTP. Set HttpOnly = true, SecurePolicy = CookieSecurePolicy.Always
+      (or Secure = true) and SameSite = SameSiteMode.Strict for authentication cookies.
+    metadata:
+      category: security
+      cwe: ["CWE-1004: Sensitive Cookie Without 'HttpOnly' Flag"]
+      confidence: HIGH
+    pattern-either:
+      - pattern-regex: \bHttpOnly\s*=\s*false\b
+      - pattern-regex: \bSecure\s*=\s*false\b
+      - pattern-regex: SecurePolicy\s*=\s*CookieSecurePolicy\.(?:None|SameAsRequest)
+      - pattern-regex: HttpOnly\s*=\s*HttpOnlyPolicy\.None
+      - pattern-regex: \bnew\s+CookieOptions\s*\(\s*\)\s*;
+
+  - id: codesentinel.csharp.token-from-cookie
+    languages: [regex]
+    severity: INFO
+    paths: {include: ["*.cs"]}
+    message: >-
+      The authentication token is read from a cookie. Make sure the code that sets this cookie marks it HttpOnly,
+      Secure and SameSite, and that state-changing requests are protected against CSRF - a cookie is sent by the
+      browser automatically, unlike an Authorization header.
+    metadata:
+      category: security
+      cwe: ["CWE-1004: Sensitive Cookie Without 'HttpOnly' Flag"]
+      confidence: LOW
+    pattern-regex: \.Token\s*=\s*\w+\.Request\.Cookies\[
+
+  - id: codesentinel.csharp.exception-details-returned
+    languages: [regex]
+    severity: INFO
+    paths: {include: ["*.cs"]}
+    message: >-
+      The exception message or stack trace is sent back to the caller. It can reveal SQL, file paths, server
+      names and library versions. Log the exception and return a generic error with a reference number.
+    metadata:
+      category: security
+      cwe: ["CWE-209: Generation of Error Message Containing Sensitive Information"]
+      confidence: MEDIUM
+    pattern-regex: (?:return|Ok|BadRequest|StatusCode|Json|Content|Problem)\s*\([^;]*\b(?:ex|e|exception|err)\.(?:Message|StackTrace|ToString\(\)|InnerException)

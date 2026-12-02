@@ -389,6 +389,10 @@ _SECURITY_USE = re.compile(r"(?i)otp|token|passw|pwd|secret|\bkey|api_?key|salt|
                            r"invoice|ref(?:erence)?_?(?:no|id)|voucher|coupon|uuid|guid|hash|sign|crypt|cookie")
 
 
+_FUNC_DECL = re.compile(r"\b(?:function|def|func|public|private|protected|internal|static|async)\b[^=;{]*\(|"
+                        r"^\s*(?:const|let|var)\s+\w+\s*=\s*(?:async\s*)?\(")
+
+
 def randomness_not_for_security(f: Finding, ctx: "Context") -> str | None:
     """rand()/Math.random() used for display, colours, delays or file names - not for anything an attacker must
     not guess. Kept when the value is named or used like an OTP, token, password, ID or payment reference."""
@@ -404,6 +408,10 @@ def randomness_not_for_security(f: Finding, ctx: "Context") -> str | None:
     var = m.group(1).split("[")[0].strip() if m else ""
     if var and any(var in l and _SECURITY_USE.search(l) for l in lines[1:]):
         return None                                   # e.g. $n = mt_rand(); ... $_SESSION['captcha'] = $n;
+    above = (_window(f, ctx, 40, 0) or "").splitlines()       # includes the line itself (one-line methods)
+    sig = next((l for l in reversed(above) if _FUNC_DECL.search(l)), "")
+    if _SECURITY_USE.search(sig):
+        return None                                   # inside e.g. GenerateOTP() / createToken()
     return "Random value is not used for anything security-related (no token, OTP, password, ID or payment reference)"
 
 
@@ -453,13 +461,45 @@ def html_sink_only_safe_values(f: Finding, ctx: "Context") -> str | None:
             if all(_SAFE_EXPR.match(x) for x in parts) else None)
 
 
+_PARAM_BIND = re.compile(r"Parameters\.Add|AddWithValue|bindParam|bindValue|bind_param|\.set(?:String|Int|Long|Object)\s*\(|"
+                         r"SqlParameter\(|new\s+\w*Parameter\(")
+_SQL_BUILT = re.compile(r"""["']\s*\+\s*(?!["'])\w|\$@?"[^"]*\{(?!\s*\d)|string\.Format\s*\(|\.Append\s*\(\s*(?!["'])\w|"""
+                        r"""String\.Concat|\.\s*\$\w+|\{\$\w+""")
+
+
+def sql_parameterised(f: Finding, ctx: "Context") -> str | None:
+    """SQL flagged, but the values are passed as bound parameters and the query text has no variables in it."""
+    if f.cwe != "CWE-89" or f.category != "sast":
+        return None
+    after = _window(f, ctx, 0, 8)
+    before = _window(f, ctx, 25, 0)
+    if after is None or before is None or not _PARAM_BIND.search(after):
+        return None
+    m = re.search(r"\(\s*(\w+)\s*[,)]", after.splitlines()[0])            # new SqlCommand(updateQuery, con)
+    var = m.group(1) if m else ""
+    built = [l for l in before.splitlines() if var and re.search(rf"\b{re.escape(var)}\b\s*(?:\+?=)", l)]
+    if any(_SQL_BUILT.search(l) for l in built) or (not var and _SQL_BUILT.search(after.splitlines()[0])):
+        return None                                   # query text still built from variables
+    return "Values are bound as SQL parameters, and the query text contains no variables"
+
+
 # ---------------------------------------------------------------- 1c. third-party libraries copied into the source
-VENDOR_LIB_DIRS = {"plugins", "plugin", "vendors", "libs", "bower", "jspm_packages", "external", "externals"}
+VENDOR_LIB_DIRS = {"plugins", "plugin", "vendor", "vendors", "libs", "bower", "jspm_packages", "external",
+                   "externals", "third-party", "thirdparty", "third_party"}
 PUBLIC_DIRS = {"assets", "public", "static", "wwwroot", "scripts", "content", "web", "www", "resources", "js",
                "admindash", "theme", "themes", "template", "templates"}
 LIB_EXT = {".js", ".mjs", ".css", ".scss", ".map"}
-LIB_BANNER = re.compile(r"(?is)\A\s*(?:/\*!?|//!?|\*)[\s\S]{0,600}?(?:@license|\(c\)|copyright|licensed under|"
-                        r"released under)[\s\S]{0,200}?(?:\bMIT\b|Apache|\bBSD\b|\bGPL|\bISC\b|\bMPL\b|jquery\.org/license|opensource\.org)")
+# well-known libraries people copy into assets/js without a "plugins" folder
+KNOWN_LIBS = re.compile(r"(?i)^(?:jquery|datatables?|dataTables\.\w+|bootstrap|chart|moment|lodash|underscore|select2|"
+                        r"toastr|sweetalert2?|popper|fullcalendar|summernote|ckeditor|tinymce|dropzone|apexcharts|"
+                        r"echarts|highcharts|d3|leaflet|axios|vue|react|angular|knockout|backbone|handlebars|mustache|"
+                        r"perfect-scrollbar|slick|owl\.carousel|swiper|feather|font-?awesome|pace|metismenu|waves|"
+                        r"simplebar|flatpickr|daterangepicker|bootstrap-datepicker|jszip|pdfmake|vfs_fonts|xlsx|"
+                        r"html2canvas|jspdf|sortable|dragula|nouislider|inputmask|cleave|quill|clipboard|prism|"
+                        r"highlight|codemirror|ace|hammer|gsap|three|socket\.io|signalr)(?:[.-][\w.-]*)?\.(?:min\.)?(?:js|css)$")
+LIB_BANNER = re.compile(r"(?is)\A\s*(?:/\*!?|//!?|\*)[\s\S]{0,600}?(?:@license|\(c\)|©|copyright|licensed under|"
+                        r"released under)[\s\S]{0,200}?(?:\bMIT\b|Apache|\bBSD\b|\bGPL|\bISC\b|\bMPL\b|jquery\.org/license|opensource\.org|"
+                        r"\b[\w-]+\.(?:net|org|com|io)/licen[sc]e)")
 
 
 def vendored_library(rel: str, root: Path | None = None) -> str | None:
@@ -472,6 +512,10 @@ def vendored_library(rel: str, root: Path | None = None) -> str | None:
     for i, d in enumerate(low[:-1]):
         if (d in VENDOR_LIB_DIRS or (d == "lib" and "src" not in low[:i])) and any(x in PUBLIC_DIRS for x in low[:i]):
             return parts[i + 1] if i + 1 < len(parts) - 1 else Path(parts[-1]).stem.split(".")[0]
+    name = parts[-1]
+    in_assets = any(x in PUBLIC_DIRS or x in VENDOR_LIB_DIRS for x in low[:-1])
+    if name.lower().endswith((".min.js", ".min.css")) or (in_assets and KNOWN_LIBS.match(name)):
+        return re.split(r"[.-]\d|\.min\.|\.(?:js|css)$", name)[0] or Path(name).stem
     if root is not None:
         try:
             with open(Path(root) / rel, encoding="utf-8", errors="replace") as fh:
@@ -496,7 +540,7 @@ def third_party_library(f: Finding, ctx: "Context") -> str | None:
 
 FILTERS = [suppressed_by_file, scanner_report, non_prod_path, test_fixture_secret, import_only,
            placeholder_secret, dev_only_dependency, lockfile_pinned, regex_input_escaped, third_party_library,
-           randomness_not_for_security, hash_not_for_security, html_sink_only_safe_values]
+           randomness_not_for_security, hash_not_for_security, html_sink_only_safe_values, sql_parameterised]
 FILTER_LABELS = {
     "suppressed_by_file": "Accepted in ignore file",
     "scanner_report": "Inside an old scanner report",
@@ -511,6 +555,7 @@ FILTER_LABELS = {
     "randomness_not_for_security": "Random value not used for security",
     "hash_not_for_security": "Hash not used for security",
     "html_sink_only_safe_values": "Only safe values written to the page",
+    "sql_parameterised": "SQL values bound as parameters",
 }
 
 

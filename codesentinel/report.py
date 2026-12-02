@@ -66,6 +66,8 @@ CWE_INFO = {
     "CWE-601": ("Open Redirect", "Redirect only to relative paths or to addresses on an allow-list; never to a URL taken directly from the request."),
     "CWE-209": ("Error Details Shown to Users", "Turn off detailed error display in production and log errors on the server instead."),
     "CWE-489": ("Test / Debug Code in Production", "Remove test and debug pages from the deployed application, or block their routes."),
+    "CWE-117": ("Log Forging / Personal Data in Logs", "Log request values as structured parameters (\"... {Email}\", dto.Email), strip line breaks, and keep personal data out of logs."),
+    "CWE-312": ("Sensitive Data Stored in Clear Text", "Encrypt the configuration section or move secrets to environment variables or a secrets store; rotate any value that was exposed."),
     "CWE-1104": ("Third-Party Libraries Copied Into the Source", "Track each copied library's version, update it to the latest release, delete unused ones, and preferably install them with a package manager so dependency scanners can check them."),
     "CWE-1395": ("Outdated Library With Known CVEs", "Replace the copied library file with the fixed version named in the finding (or later) and retest the pages that use it."),
     "CWE-1021": ("Clickjacking", "Send Content-Security-Policy: frame-ancestors 'self' (and X-Frame-Options: DENY) on every page, in the app or the proxy."),
@@ -233,12 +235,14 @@ class ReportData:
         Order: confirmed, then likely real, then needs review; inside each by severity."""
         groups: dict = {}
         for i in self.items:
-            key = (i.category, i.package) if i.category == "sca" else (i.category, i.title)
+            key = ((i.category, i.package or i.location.rsplit(":", 1)[0]) if i.category == "sca"
+                   else (i.category, i.title))
             groups.setdefault(key, []).append(i)
         conf_rank = {"Confirmed": 0, "Likely real": 1, "Needs review": 2}
         out = []
         for (cat, name), its in groups.items():
-            title = (f"Vulnerable dependency: {its[0].package} {its[0].version}" if cat == "sca" else name)
+            title = ((f"Vulnerable dependency: {its[0].package} {its[0].version}".strip() if its[0].package else
+                      f"Vulnerable dependencies in {name}") if cat == "sca" else name)
             out.append(Issue("", title, cat, its))
         out.sort(key=lambda x: (conf_rank[x.confidence], SEVERITIES.index(x.severity) if x.severity in SEVERITIES
                                 else 9, -len(x.items), x.title))

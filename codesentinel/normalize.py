@@ -22,6 +22,19 @@ PKG_RE = re.compile(r"Package:\s*(\S+)", re.IGNORECASE)
 VER_RE = re.compile(r"Installed Version:\s*(\S+)", re.IGNORECASE)
 # Grype style: "... package: flask, version 2.2.0 was found ..."
 GRYPE_RE = re.compile(r"package:\s*([^\s,]+),\s*version\s*([^\s,]+)", re.IGNORECASE)
+# OSV-Scanner style: "Package 'npm/lodash@4.17.15' is vulnerable to 'GHSA-...'" (ecosystem prefix optional)
+OSV_RE = re.compile(r"Package '([^']+)' is vulnerable", re.IGNORECASE)
+FIXED_RE = re.compile(r"(?:fixed (?:in|version)[:\s]*|upgrade to (?:version )?|Fixed Version:\s*)v?(\d+(?:\.[\w-]+)+)",
+                      re.IGNORECASE)
+
+
+def split_osv_package(text: str) -> tuple[str, str]:
+    """'npm/lodash@4.17.15' -> ('lodash', '4.17.15'); '@angular/core@15.0.0' -> ('@angular/core', '15.0.0')."""
+    t = re.sub(r"^\[?(?:npm|nuget|pypi|maven|go|cargo|packagist|rubygems|pub|hex)\]?[/:\s]+", "", text.strip(), flags=re.I)
+    if "@" in t[1:]:
+        name, ver = t.rsplit("@", 1)
+        return name, ver
+    return t, ""
 
 
 IAC_FILE_RE = re.compile(
@@ -184,6 +197,17 @@ def from_sarif(path: str | Path, repo: str | Path | None = None):
                     f.package, f.version = pkg.group(1), ver.group(1)
                 elif (g := GRYPE_RE.search(message)):
                     f.package, f.version = g.group(1), g.group(2)
+                elif (o := OSV_RE.search(message)):
+                    f.package, f.version = split_osv_package(o.group(1))
+                if not f.version and f.package and region_text:   # version from the lockfile/manifest line
+                    v = re.search(r"\d+\.\d+(?:\.[\w-]+)?", region_text)
+                    f.version = v.group(0) if v else ""
+                if "Fixed Version:" not in f.message:
+                    rule = rules_by_id.get(raw_id, {})
+                    extra = json.dumps([res.get("fixes", []), rule.get("help", {}), rule.get("fullDescription", {})])
+                    fx = FIXED_RE.search(f.message) or FIXED_RE.search(extra)
+                    if fx:
+                        f.message += f" Fixed Version: {fx.group(1)}"
                 f.package = f.package.lower()
             f.tools = [tool]
             f.merged = [{"tool": tool, "rule_id": rule_id, "line": line}]

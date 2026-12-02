@@ -13,16 +13,16 @@ Built by Sarthak Agiwal, VAPT consultant, to make source-code reviews faster and
 
 | Area | How |
 |---|---|
-| **Code (SAST)** | Semgrep (offline rule pack + CodeSentinel's own rules), Bandit, Flawfinder, mobsfscan |
+| **Code (SAST)** | Semgrep (offline rule pack + CodeSentinel's own rules for PHP, C#/ASP.NET, JavaScript and inline scripts), Bandit, Flawfinder, mobsfscan |
 | **Secrets** | Gitleaks (files and git history) and Trivy; every secret is masked in the app and in reports |
 | **Dependencies (SCA)** | Trivy, Grype, OSV-Scanner, plus CISA KEV and EPSS to show which CVEs are being exploited |
-| **Infrastructure & CI/CD** | Trivy misconfiguration checks, Semgrep IaC rules |
+| **Infrastructure & config** | Trivy misconfiguration checks, Semgrep IaC rules, ASP.NET web.config checks |
 | **Whole-app checks** | Missing HSTS / clickjacking headers, third-party JavaScript libraries copied into the source and their known CVEs (jQuery, Bootstrap, Moment, Lodash…) |
 | **Threat model** | Built from the code (entry points, data stores, third parties), STRIDE threats linked to findings, editable diagram |
-| **False-positive reduction** | Documented rules: test and vendored code, placeholder secrets, dev-only dependencies, lock-file-pinned versions, escaped regex input — every removed finding is listed with its reason |
+| **False-positive reduction** | Documented rules: test and copied third-party code, placeholder secrets, dev-only dependencies, lock-file-pinned versions, escaped input, parameterised SQL, randomness or hashing not used for security — every removed result is listed with its reason |
 | **Personal fixes** | For dependencies, secrets, TLS settings, cookies, target=_blank, web storage, security headers: the exact file and line, and a diff of the change |
 | **Triage** | Checkmarx-style states (To Verify, Confirmed, Urgent, Not Exploitable, Proposed Not Exploitable, Accepted Risk) with notes and history |
-| **Reports** | PDF, Word and Excel with scope hashes, methodology, findings, excluded findings (Appendix A) and threat model |
+| **Reports** | PDF with contents page, executive summary, issues grouped with every location, likely-real issues first, false positives in an appendix; also Word and Excel |
 
 Safety built in: only **.zip** uploads are accepted. Each zip is checked for malware (Microsoft Defender or ClamAV),
 path tricks and zip bombs. A zip with no source code in it is refused. Scanners run offline, and updates to rules
@@ -65,7 +65,7 @@ They are in `.gitignore`. Keep client code and reports off public repositories.
 
 ## Status
 
-Early release, tested against commercial SAST results on real PHP and React/FastAPI applications.
+Early release, tested against commercial SAST results on real PHP, React/FastAPI and ASP.NET Core applications.
 Issues and suggestions are welcome.
 
 © Sarthak Agiwal. All rights reserved unless a licence file says otherwise.

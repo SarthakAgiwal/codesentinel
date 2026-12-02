@@ -385,5 +385,31 @@ import subprocess as _sp
 _txt = _sp.run(["pdftotext", str(pdf), "-"], capture_output=True, text=True).stdout if shutil.which("pdftotext") else "Contents 4. Issues overview"
 check("PDF has a contents page and the issues overview", ("Contents" in _txt, "4. Issues overview" in _txt), (True, True))
 
+print("-- Lessons from the ASP.NET Core + Angular comparison (v0.15)")
+from codesentinel.normalize import split_osv_package
+check("OSV-Scanner package names are read", [split_osv_package("npm/lodash@4.17.15"),
+      split_osv_package("@angular/core@15.0.0"), split_osv_package("NuGet/Newtonsoft.Json@12.0.1")],
+      [("lodash", "4.17.15"), ("@angular/core", "15.0.0"), ("Newtonsoft.Json", "12.0.1")])
+from codesentinel.filters import vendored_library, sql_parameterised
+check("copied libraries found by name / minified file, own code kept",
+      [vendored_library("App.ClientApp/src/assets/js/dataTables.js"), vendored_library("src/vendor/Chart.min.js"),
+       vendored_library("src/components/chart.js"), vendored_library("src/app/app.component.ts")],
+      ["dataTables", "Chart", None, None])
+sq = Path(tempfile.mkdtemp())
+(sq / "E.cs").write_text('string q = "UPDATE T SET a=1 WHERE Id=@Id";\nvar c = new SqlCommand(q, con);\n'
+                         'c.Parameters.AddWithValue("@Id", id);\nvar d = new SqlCommand("SELECT * FROM T WHERE n=\'" + n + "\'", con);\n'
+                         'd.Parameters.AddWithValue("@x", 1);\n')
+_sq = lambda l: Finding(tool="s", rule_id="r", category="sast", severity="high", message="", file="E.cs", line=l, cwe="CWE-89")
+check("parameterised SQL is set aside, concatenated SQL kept",
+      [bool(sql_parameterised(_sq(2), FCtx(repo=sq))), bool(sql_parameterised(_sq(4), FCtx(repo=sq)))], [True, False])
+from codesentinel.checks import web_config_results
+wc = Path(tempfile.mkdtemp())
+(wc / "web.config").write_text('<configuration><connectionStrings><add name="d" connectionString="x"/></connectionStrings>'
+                               '<system.web><compilation debug="true"/><customErrors mode="Off"/></system.web></configuration>')
+check("web.config weaknesses are reported", sorted(r[0].rsplit(".", 1)[-1] for r in web_config_results(wc)),
+      ["custom-errors-off", "debug-enabled", "httponly-cookies-not-set", "unencrypted-connection-strings"])
+check("CodeSentinel C# rules ship with the app",
+      (Path(__file__).parent / "codesentinel" / "rules" / "codesentinel-csharp.yml").is_file(), True)
+
 print(f"\n{'ALL PASSED' if not failures else f'{failures} FAILED'}")
 raise SystemExit(1 if failures else 0)

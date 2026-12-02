@@ -147,6 +147,39 @@ def library_results(root: Path) -> list:
     return res
 
 
+def web_config_results(root: Path) -> list:
+    """ASP.NET web.config settings that are missing (so no single line can be flagged by a pattern)."""
+    res = []
+    for p in root.rglob("web.config"):
+        if not p.is_file() or p.stat().st_size > 2_000_000:
+            continue
+        rel = p.relative_to(root).as_posix()
+        if any(part in NOT_OWN_CODE for part in rel.split("/")[:-1]):
+            continue
+        t = p.read_text(encoding="utf-8", errors="replace")
+        line = lambda pat: (t.count("\n", 0, m.start()) + 1) if (m := re.search(pat, t, re.I)) else 1
+        if re.search(r"<connectionStrings>\s*<add\b", t, re.I) and not re.search(r"configProtectionProvider", t, re.I):
+            res.append(("codesentinel.aspnet.unencrypted-connection-strings", "CWE-312", "warning",
+                        (rel, line(r"<connectionStrings")),
+                        "web.config holds database connection strings in plain text. Anyone who can read the "
+                        "server's files or a backup gets the database password. Encrypt the section "
+                        "(aspnet_regiis -pef connectionStrings) or move the strings to environment variables / a "
+                        "secrets store."))
+        if re.search(r"<system\.web>", t, re.I) and not re.search(r"httpOnlyCookies\s*=\s*\"true\"", t, re.I):
+            res.append(("codesentinel.aspnet.httponly-cookies-not-set", "CWE-1004", "note", (rel, line(r"<system\.web>")),
+                        "web.config does not set <httpCookies httpOnlyCookies=\"true\" requireSSL=\"true\" />, so "
+                        "cookies created by the classic ASP.NET pipeline can be read by scripts and sent over HTTP."))
+        if re.search(r"<compilation[^>]*debug\s*=\s*\"true\"", t, re.I):
+            res.append(("codesentinel.aspnet.debug-enabled", "CWE-489", "warning", (rel, line(r"<compilation")),
+                        "web.config has <compilation debug=\"true\">. In production this slows the site and shows "
+                        "detailed errors. Set debug=\"false\" for release builds."))
+        if re.search(r"<customErrors[^>]*mode\s*=\s*\"Off\"", t, re.I):
+            res.append(("codesentinel.aspnet.custom-errors-off", "CWE-209", "warning", (rel, line(r"<customErrors")),
+                        "web.config has <customErrors mode=\"Off\">, so visitors see full error pages with stack "
+                        "traces. Use mode=\"RemoteOnly\" or \"On\" with a generic error page."))
+    return res
+
+
 def run(root: str | Path, out: str | Path) -> Path | None:
     root = Path(root)
     servers, pages, hsts, framing, short_hsts = [], [], [], [], []
@@ -167,7 +200,7 @@ def run(root: str | Path, out: str | Path) -> Path | None:
         if FRAMING.search(text):
             framing.append(rel)
     results = library_results(root)
-    if not servers and not pages and not results:
+    if not servers and not pages and not results and not list(root.rglob("web.config")):
         return None                                          # not a web application
     where = servers[0] if servers else pages[0] if pages else ("", 0)
     note = (" These headers can also be set by the web server or proxy (nginx, IIS, a CDN); check the deployed "
@@ -190,6 +223,7 @@ def run(root: str | Path, out: str | Path) -> Path | None:
                         "other sites can load this application in a hidden frame and trick users into clicking "
                         "(clickjacking). Send 'Content-Security-Policy: frame-ancestors 'self'' (and "
                         "'X-Frame-Options: DENY' for older browsers)." + note))
+    results += web_config_results(root)
     if not results:
         return None
     sarif = {"version": "2.1.0", "runs": [{"tool": {"driver": {"name": TOOL, "rules": [

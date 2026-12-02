@@ -6,7 +6,11 @@ Two sources, both pinned to the real code:
       secrets      -> the exact file:line, what kind of key it is, how to rotate it, and the code to load
                       it from the environment instead (in the file's language); git-history clean-up
       config/IaC   -> the exact file:line and the scanner's resolution
-  * AI-written fixes for code findings are part of the full edition only.
+  * Local AI (Ollama, offline) for code findings: reads the code around the finding and writes a fix
+    that names the real variables and functions, with the vulnerable lines and the corrected lines.
+    The "vulnerable code" it quotes MUST exist in the file around the finding, otherwise the answer is
+    rejected - so every recommendation points at real code. Client code is untrusted data: the same
+    prompt-injection rules as the AI finder apply, and nothing leaves this computer.
 
 Every fix is stored per finding (table ai_fixes) and used by the app, the CLI and the reports.
 """
