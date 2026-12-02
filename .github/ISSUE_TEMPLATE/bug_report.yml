@@ -1,0 +1,18 @@
+name: Bug or crash
+description: The app does not install, start, scan or create a report
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what
+    attributes: {label: What happened, description: "What you did, what you expected, what you got"}
+    validations: {required: true}
+  - type: textarea
+    id: log
+    attributes: {label: Error message or log, description: "Remove any secrets, file paths or names you do not want public", render: text}
+  - type: input
+    id: os
+    attributes: {label: Operating system and Python version, placeholder: "Windows 11, Python 3.12"}
+  - type: input
+    id: version
+    attributes: {label: CodeSentinel version}
