@@ -1,0 +1,31 @@
+name: False positive
+description: CodeSentinel reported something that is not a real vulnerability
+title: "[False positive] "
+labels: ["false-positive"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks - every report like this makes the filters better.
+        **Never paste confidential code, secrets or client names.** A minimal example you wrote yourself, or a link to public open-source code, is perfect.
+  - type: input
+    id: rule
+    attributes: {label: Rule / issue title, description: "As shown in the report, e.g. 'Insecure Randomness' or the rule id", placeholder: codesentinel.csharp.insecure-randomness}
+    validations: {required: true}
+  - type: dropdown
+    id: language
+    attributes:
+      label: Language
+      options: [PHP, C# / ASP.NET, JavaScript / TypeScript, Java, Python, C / C++, Go, Other]
+    validations: {required: true}
+  - type: textarea
+    id: code
+    attributes: {label: Code that was flagged, description: "A short, non-confidential example (5-20 lines)", render: text}
+    validations: {required: true}
+  - type: textarea
+    id: why
+    attributes: {label: Why it is not a real issue, placeholder: "e.g. the value is passed as an SQL parameter on the next line"}
+    validations: {required: true}
+  - type: input
+    id: version
+    attributes: {label: CodeSentinel version, placeholder: "0.15.0 (Help > About)"}
