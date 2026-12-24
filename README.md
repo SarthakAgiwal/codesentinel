@@ -143,4 +143,4 @@ They are in `.gitignore`. Keep client code and reports off public repositories.
 Early release, tested against commercial SAST results on real PHP, React/FastAPI and ASP.NET Core applications.
 Issues and suggestions are welcome.
 
-© Sarthak Agiwal. All rights reserved unless a licence file says otherwise.
+© 2026 Sarthak Agiwal. Licensed under the [Apache License 2.0](LICENSE).
