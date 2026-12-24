@@ -80,7 +80,15 @@ def _category(tool: str, rule_id: str, message: str) -> str:
     return "sast"
 
 
+# Audit / code-style rules that flag a coding practice, not a vulnerability: keep them, but at "info" so a
+# JSP project with 1,600 scriptlets does not look like 1,600 medium vulnerabilities.
+AUDIT_ONLY_RULES = ("no-scriptlets", "use-jstl-escaping", "detect-non-literal-regexp", "obsolete-cipher-class")
+
+
 def _severity(result: dict, rule: dict) -> str:
+    rid = str(result.get("ruleId") or rule.get("id") or "")
+    if rid.endswith(AUDIT_ONLY_RULES):
+        return "info"
     props = {**rule.get("properties", {}), **result.get("properties", {})}
     # Bandit
     if "issue_severity" in props:
@@ -97,7 +105,19 @@ def _severity(result: dict, rule: dict) -> str:
     return {"error": "high", "warning": "medium", "note": "low", "none": "info"}.get(level, "medium")
 
 
+# Bandit tags several rules with a generic CWE (CWE-20 "improper input validation"); use the precise one so
+# findings from Bandit and Semgrep about the same line merge, and reports show the right weakness.
+BANDIT_CWE = {"B506": "CWE-502", "B301": "CWE-502", "B302": "CWE-502", "B614": "CWE-502", "B307": "CWE-95",
+              "B102": "CWE-95", "B311": "CWE-330", "B303": "CWE-328", "B324": "CWE-328", "B201": "CWE-489",
+              "B105": "CWE-798", "B106": "CWE-798", "B107": "CWE-798", "B608": "CWE-89", "B602": "CWE-78",
+              "B605": "CWE-78", "B310": "CWE-918", "B501": "CWE-295", "B320": "CWE-611", "B314": "CWE-611",
+              "B701": "CWE-79", "B703": "CWE-79", "B104": "CWE-605"}
+
+
 def _cwe(rule: dict, result: dict) -> str:
+    rid = str(result.get("ruleId") or rule.get("id") or "")
+    if rid in BANDIT_CWE:
+        return BANDIT_CWE[rid]
     texts = list(rule.get("properties", {}).get("tags", []))
     texts += [rule.get("name", ""), rule.get("shortDescription", {}).get("text", "")]
     texts += list(result.get("properties", {}).get("tags", []))

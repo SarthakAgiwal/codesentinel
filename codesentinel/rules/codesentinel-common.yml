@@ -1,0 +1,332 @@
+# CodeSentinel's own rules for gaps found with CodeSentinel-Bench (our labelled test project, v0.16):
+# patterns the offline Semgrep pack does not report. Each rule is a regex, so it runs on any machine
+# with no extra download. Keep them narrow: a rule that cries wolf is worse than no rule.
+rules:
+  # ------------------------------------------------------------------ hard-coded secrets (any language)
+  - id: codesentinel.secrets.hardcoded-credential-assignment
+    languages: [regex]
+    severity: WARNING
+    paths:
+      include: ["*.js", "*.jsx", "*.ts", "*.tsx", "*.mjs", "*.cjs", "*.py", "*.cs", "*.java", "*.kt", "*.go",
+                "*.rb", "*.php", "*.scala", "*.swift"]
+      exclude: ["*test*", "*spec*", "*mock*", "*fixture*", "*example*", "*sample*"]
+    message: >-
+      A password, secret or key is written directly in the source code. Anyone who can read the code (other
+      developers, a leaked backup, a public repository) can use it, and it cannot be changed without a new
+      release. Read it from an environment variable or a secrets vault, and change (rotate) the value now.
+    metadata:
+      category: security
+      cwe: ["CWE-798: Use of Hard-coded Credentials"]
+      confidence: MEDIUM
+    pattern-regex: >-
+      (?i)\b[\w.]*(?:passw(?:or)?d|pwd|secret|secret_?key|api_?key|access_?key|private_?key|auth_?token|client_?secret)\w*["']?\s*(?::|=|=>)\s*["'](?![$<{%*])(?!(?:x+|changeme|password|secret|example|your[-_ ]?\w*|test\w*|dummy|null|none|undefined|redacted|\*+)["'])[^"'\s]{6,}["']
+
+  - id: codesentinel.secrets.password-in-connection-string
+    languages: [regex]
+    severity: WARNING
+    paths:
+      include: ["*.cs", "*.java", "*.py", "*.js", "*.ts", "*.php", "*.go", "*.rb", "*.config", "*.json", "*.xml",
+                "*.properties", "*.yml", "*.yaml"]
+      exclude: ["*test*", "*example*", "*sample*"]
+    message: >-
+      A database connection string contains the password in plain text. Move the connection string to a
+      secrets store (environment variable, Azure Key Vault, AWS Secrets Manager, user-secrets in development)
+      and change the database password, because it has been in the code.
+    metadata:
+      category: security
+      cwe: ["CWE-798: Use of Hard-coded Credentials"]
+      confidence: MEDIUM
+    pattern-regex: >-
+      (?i)["'][^"'\n]*(?:server|data source|host|database|initial catalog)=[^"'\n]*;\s*(?:password|pwd)\s*=\s*(?![{$%*])[^;"'\s]{4,}
+
+  # ------------------------------------------------------------------ C# / ASP.NET
+  - id: codesentinel.csharp.command-built-from-strings
+    languages: [regex]
+    severity: ERROR
+    paths: {include: ["*.cs"]}
+    message: >-
+      A program is started with a command line built by joining text. If any part comes from the user, they
+      can add their own commands (for example "& del /q *"). Do not run a shell (cmd.exe /c, bash -c); start the
+      program directly with ProcessStartInfo and pass each value in ArgumentList, after checking it against an
+      allow-list.
+    metadata:
+      category: security
+      cwe: ["CWE-78: Improper Neutralization of Special Elements used in an OS Command ('OS Command Injection')"]
+      confidence: MEDIUM
+    pattern-either:
+      - pattern-regex: \bProcess\.Start\s*\([^;]*(?:\+\s*\w|\$")
+      - pattern-regex: \bnew\s+ProcessStartInfo\s*\([^;]*(?:\+\s*\w|\$")
+      - pattern-regex: \.Arguments\s*=\s*[^;]*(?:\+\s*\w|\$")
+
+  - id: codesentinel.csharp.path-combine-with-input
+    languages: [regex]
+    severity: WARNING
+    paths: {include: ["*.cs"]}
+    message: >-
+      A file path is built with Path.Combine from a value that may come from the request. A name like
+      "..\..\appsettings.json" - or a full path such as "C:\Windows\win.ini", which makes Path.Combine ignore the
+      folder - reads or writes files outside the intended folder. Use Path.GetFileName(value), then check that
+      Path.GetFullPath(result) still starts with the intended folder.
+    metadata:
+      category: security
+      cwe: ["CWE-22: Improper Limitation of a Pathname to a Restricted Directory ('Path Traversal')"]
+      confidence: MEDIUM
+    pattern-regex: \b(?:System\.IO\.)?(?:File\.\w+|PhysicalFile|new\s+FileStream|new\s+StreamReader)\s*\(\s*Path\.Combine\s*\([^;]*,\s*(?!Path\.GetFileName)(?!@?")[\w.]+\s*\)
+
+  - id: codesentinel.csharp.xml-external-entities
+    languages: [regex]
+    severity: ERROR
+    paths: {include: ["*.cs"]}
+    message: >-
+      This XML parser is allowed to load external entities and DTDs. An attacker who controls the XML can read
+      files from the server (file:///c:/...) or make it call internal addresses (XXE). Set XmlResolver = null
+      and DtdProcessing = DtdProcessing.Prohibit (the default in .NET 4.5.2 and later - so remove this line).
+    metadata:
+      category: security
+      cwe: ["CWE-611: Improper Restriction of XML External Entity Reference"]
+      confidence: HIGH
+    pattern-either:
+      - pattern-regex: \bXmlResolver\s*=\s*new\s+XmlUrlResolver\b
+      - pattern-regex: \bDtdProcessing\s*=\s*DtdProcessing\.Parse\b
+      - pattern-regex: \bProhibitDtd\s*=\s*false\b
+
+  - id: codesentinel.csharp.weak-hash-or-cipher
+    languages: [regex]
+    severity: WARNING
+    paths: {include: ["*.cs"]}
+    message: >-
+      MD5, SHA-1, DES, TripleDES and RC2 are broken or too weak. For passwords use a slow, salted hash
+      (PasswordHasher from ASP.NET Core Identity, or Rfc2898DeriveBytes.Pbkdf2 with 600,000 iterations); for
+      other data use SHA-256 or better; for encryption use AesGcm.
+    metadata:
+      category: security
+      cwe: ["CWE-328: Use of Weak Hash"]
+      confidence: MEDIUM
+    pattern-either:
+      - pattern-regex: \b(?:MD5|SHA1|DES|TripleDES|RC2)\.Create\s*\(
+      - pattern-regex: \bnew\s+(?:MD5CryptoServiceProvider|SHA1Managed|SHA1CryptoServiceProvider|DESCryptoServiceProvider|TripleDESCryptoServiceProvider|RC2CryptoServiceProvider)\s*\(
+      - pattern-regex: \b(?:MD5|SHA1)\.HashData\s*\(
+
+  # ------------------------------------------------------------------ Java
+  - id: codesentinel.java.command-built-from-strings
+    languages: [regex]
+    severity: ERROR
+    paths: {include: ["*.java", "*.jsp", "*.kt"]}
+    message: >-
+      A system command is built by joining text. If any part comes from the request, the user can run their own
+      commands. Pass the program and each argument separately - new ProcessBuilder("ping", "-c", "1", host) - and
+      check the value against an allow-list. Never start "sh -c" or "cmd /c" with user data.
+    metadata:
+      category: security
+      cwe: ["CWE-78: Improper Neutralization of Special Elements used in an OS Command ('OS Command Injection')"]
+      confidence: MEDIUM
+    pattern-either:
+      - pattern-regex: \bRuntime\.getRuntime\(\)\.exec\s*\([^;]*\+\s*\w
+      - pattern-regex: \bnew\s+ProcessBuilder\s*\([^;]*\+\s*\w
+
+  - id: codesentinel.java.html-built-with-request-data
+    languages: [regex]
+    severity: WARNING
+    paths: {include: ["*.java", "*.jsp"]}
+    message: >-
+      HTML is written to the response with a value joined into it. If the value comes from the request, a user
+      can send a link that runs JavaScript in the victim's browser (XSS). Encode it first -
+      Encode.forHtml(value) from the OWASP Java Encoder - or render the page with a template engine that
+      escapes by default.
+    metadata:
+      category: security
+      cwe: ["CWE-79: Improper Neutralization of Input During Web Page Generation ('Cross-site Scripting')"]
+      confidence: MEDIUM
+    pattern-regex: \.getWriter\(\)\s*\.\s*(?:print|println|write|append|printf|format)\s*\(\s*"[^"\n]*<[^"\n]*"\s*\+\s*(?!Encode\.|StringEscapeUtils\.|ESAPI\.|HtmlUtils\.)\w
+
+  - id: codesentinel.java.ssrf-url-from-request
+    languages: [regex]
+    severity: WARNING
+    paths: {include: ["*.java", "*.jsp", "*.kt"]}
+    message: >-
+      The server opens a URL that comes straight from the request. An attacker can make it call internal
+      services (http://169.254.169.254/ for cloud keys, http://localhost:8080/admin) - server-side request
+      forgery. Allow only known hosts, resolve the host and block private and link-local addresses.
+    metadata:
+      category: security
+      cwe: ["CWE-918: Server-Side Request Forgery (SSRF)"]
+      confidence: MEDIUM
+    pattern-either:
+      - pattern-regex: \bnew\s+URL\s*\(\s*(?:req|request|httpRequest)\.getParameter\s*\(
+      - pattern-regex: \bURI\.create\s*\(\s*(?:req|request|httpRequest)\.getParameter\s*\(
+
+  # ------------------------------------------------------------------ JavaScript / Node.js
+  - id: codesentinel.js.weak-random-for-secret
+    languages: [regex]
+    severity: WARNING
+    paths: {include: ["*.js", "*.jsx", "*.ts", "*.tsx", "*.mjs", "*.cjs"]}
+    message: >-
+      Math.random() is predictable and must not be used for tokens, OTPs, reset codes, session IDs or anything
+      secret. Use crypto.randomInt(0, 1000000) or crypto.randomBytes(32).toString('hex') in Node.js, and
+      crypto.getRandomValues() in the browser.
+    metadata:
+      category: security
+      cwe: ["CWE-330: Use of Insufficiently Random Values"]
+      confidence: MEDIUM
+    pattern-regex: (?i)(?:token|otp|reset|passw|secret|nonce|salt|session|captcha|verif\w*)[^\n]{0,100}\n?[^\n]{0,140}Math\.random\s*\(
+
+  - id: codesentinel.js.prototype-pollution-deep-merge
+    languages: [regex]
+    severity: WARNING
+    paths: {include: ["*.js", "*.jsx", "*.ts", "*.tsx", "*.mjs", "*.cjs"]}
+    message: >-
+      Request data is deep-merged into an object. A body like {"__proto__": {"isAdmin": true}} changes every
+      object in the application (prototype pollution), which can bypass checks or crash the server. Copy only
+      the fields you expect, or merge into Object.create(null) after removing __proto__, constructor and
+      prototype keys - and keep lodash at 4.17.21 or later.
+    metadata:
+      category: security
+      cwe: ["CWE-1321: Improperly Controlled Modification of Object Prototype Attributes ('Prototype Pollution')"]
+      confidence: MEDIUM
+    pattern-regex: (?:\b(?:_|lodash)\.(?:merge|mergeWith|defaultsDeep|set|setWith|zipObjectDeep)|\b(?:deepmerge|deepExtend|mergeDeep|merge|extend))\s*\([^;\n]*\b(?:req|request|ctx\.request)\.(?:body|query|params)\b
+
+  # ------------------------------------------------------------------ Python
+  - id: codesentinel.python.file-from-request
+    languages: [regex]
+    severity: WARNING
+    paths: {include: ["*.py"]}
+    message: >-
+      A file is sent or opened with a name taken from the request. "../../etc/passwd" or an absolute path reads
+      any file the server can read. Use flask.send_from_directory(folder, name) or
+      werkzeug.utils.secure_filename(name), and check the final path stays inside the folder.
+    metadata:
+      category: security
+      cwe: ["CWE-22: Improper Limitation of a Pathname to a Restricted Directory ('Path Traversal')"]
+      confidence: MEDIUM
+    pattern-either:
+      - pattern-regex: \b(?:send_file|open|FileResponse|io\.open)\s*\([^\n]*\brequest\.(?:args|form|values|GET|POST|query_params|path_params)\b
+      - pattern-regex: \bos\.path\.join\s*\([^\n]*\brequest\.(?:args|form|values|GET|POST|query_params)\b[^\n]*\)\s*\)
+
+  # ------------------------------------------------------------------ PHP
+  - id: codesentinel.php.header-location-from-request
+    languages: [regex]
+    severity: WARNING
+    paths: {include: ["*.php", "*.phtml", "*.inc"]}
+    message: >-
+      The page redirects to an address taken from the request. Attackers send links on your domain that land
+      on their phishing site (open redirect). Redirect only to relative paths on your own site or to an
+      allow-list of known URLs.
+    metadata:
+      category: security
+      cwe: ["CWE-601: URL Redirection to Untrusted Site ('Open Redirect')"]
+      confidence: HIGH
+    pattern-regex: (?i)\bheader\s*\(\s*["']location\s*:[^;\n]*\$_(?:GET|POST|REQUEST|COOKIE|SERVER\[['"](?:HTTP_REFERER|QUERY_STRING)['"]\])
+
+  # ------------------------------------------------------------------ Dockerfile / Terraform
+  - id: codesentinel.docker.unpinned-base-image
+    languages: [regex]
+    severity: INFO
+    paths: {include: ["Dockerfile", "Dockerfile.*", "*.dockerfile", "Containerfile"]}
+    message: >-
+      The base image has no version (or uses :latest), so each build can pull a different image - including one
+      with new vulnerabilities or a compromised release. Pin a version, ideally with its digest:
+      FROM node:20.11-alpine@sha256:...
+    metadata:
+      category: security
+      cwe: ["CWE-1104: Use of Unmaintained Third Party Components"]
+      confidence: HIGH
+    pattern-regex: (?im)^\s*FROM\s+(?:--platform=\S+\s+)?(?!scratch\b)[\w./-]+(?::latest)?(?:\s+AS\s+\w+)?\s*$
+
+  - id: codesentinel.terraform.s3-public-access-allowed
+    languages: [regex]
+    severity: WARNING
+    paths: {include: ["*.tf"]}
+    message: >-
+      S3 "block public access" is switched off, so a bucket policy or ACL can make the files public. Set
+      block_public_acls, block_public_policy, ignore_public_acls and restrict_public_buckets to true unless the
+      bucket is meant to host public files.
+    metadata:
+      category: security
+      cwe: ["CWE-284: Improper Access Control"]
+      confidence: HIGH
+    pattern-regex: \b(?:block_public_acls|block_public_policy|ignore_public_acls|restrict_public_buckets)\s*=\s*false\b
+
+  - id: codesentinel.terraform.open-to-internet
+    languages: [regex]
+    severity: WARNING
+    paths: {include: ["*.tf"]}
+    message: >-
+      A firewall rule allows the whole internet (0.0.0.0/0 or ::/0). For admin ports such as SSH (22), RDP
+      (3389) or databases this invites brute-force attacks. Allow only your office or VPN address range, or
+      use a bastion / Session Manager instead.
+    metadata:
+      category: security
+      cwe: ["CWE-284: Improper Access Control"]
+      confidence: MEDIUM
+    pattern-regex: \b(?:cidr_blocks|ipv6_cidr_blocks|source_ranges|cidr_ipv4|cidr_ipv6)\s*=\s*\[?\s*"(?:0\.0\.0\.0/0|::/0)"
+
+  # ------------------------------------------------------------------ Node.js logic patterns (from OWASP Juice Shop)
+  - id: codesentinel.js.nosql-query-from-request-object
+    languages: [regex]
+    severity: WARNING
+    paths: {include: ["*.js", "*.ts", "*.mjs", "*.cjs"]}
+    message: >-
+      A MongoDB-style query uses a value straight from the request. If the client sends an object instead of a
+      string - {"id": {"$ne": null}} - the query matches every record (NoSQL operator injection), and with
+      update/delete it changes all of them. Convert the value first (String(req.body.id)) or validate it with a
+      schema, and reject keys that start with "$".
+    metadata:
+      category: security
+      cwe: ["CWE-943: Improper Neutralization of Special Elements in Data Query Logic"]
+      confidence: MEDIUM
+    pattern-regex: \.(?:find|findOne|findOneAndUpdate|findOneAndDelete|update|updateOne|updateMany|deleteOne|deleteMany|remove|count|countDocuments)\s*\(\s*\n?\s*\{\s*[\w$]+\s*:\s*(?:req|request|ctx\.request)\.(?:body|query|params)\.\w+\s*\}
+
+  - id: codesentinel.js.url-allowlist-substring-check
+    languages: [regex]
+    severity: WARNING
+    paths: {include: ["*.js", "*.ts", "*.jsx", "*.tsx", "*.mjs", "*.cjs"]}
+    message: >-
+      An address is checked against an allow-list with includes()/indexOf(). "https://evil.example/?x=https://
+      github.com/allowed" contains the allowed text and passes, so the check can be bypassed (open redirect /
+      SSRF). Parse the URL (new URL(value)) and compare its origin exactly with the allowed origins.
+    metadata:
+      category: security
+      cwe: ["CWE-601: URL Redirection to Untrusted Site ('Open Redirect')"]
+      confidence: MEDIUM
+    pattern-regex: (?i)\b\w*(?:url|uri|redirect|target|dest\w*|link|origin|domain|host)\w*\s*\.\s*(?:includes|indexOf)\s*\(\s*\w*(?:allow|white|trusted|permitted|valid)\w*
+
+  - id: codesentinel.js.directory-listing-enabled
+    languages: [regex]
+    severity: WARNING
+    paths: {include: ["*.js", "*.ts", "*.mjs", "*.cjs"]}
+    message: >-
+      serve-index lists every file in this folder to anyone who opens the URL. Backups, logs and confidential
+      documents left there become public. Remove the directory listing and serve only the files that are meant
+      to be downloaded.
+    metadata:
+      category: security
+      cwe: ["CWE-548: Exposure of Information Through Directory Listing"]
+      confidence: HIGH
+    pattern-regex: \bserveIndex\s*\(
+
+  - id: codesentinel.js.metrics-endpoint-public
+    languages: [regex]
+    severity: INFO
+    paths: {include: ["*.js", "*.ts", "*.mjs", "*.cjs"]}
+    message: >-
+      A /metrics endpoint is registered. Prometheus metrics reveal versions, routes, user counts and error rates.
+      Make sure it is only reachable from the monitoring network or behind authentication.
+    metadata:
+      category: security
+      cwe: ["CWE-200: Exposure of Sensitive Information to an Unauthorized Actor"]
+      confidence: LOW
+    pattern-regex: \.(?:get|use|all)\s*\(\s*['"]/(?:api/)?metrics['"]
+
+  - id: codesentinel.python.weak-random-functions
+    languages: [regex]
+    severity: WARNING
+    paths: {include: ["*.py"]}
+    message: >-
+      The random module is predictable (Mersenne Twister) - after enough outputs an attacker can work out the
+      next ones. Do not use it for session values, remember-me cookies, tokens, OTPs or passwords. Use the
+      secrets module: secrets.token_urlsafe(32), secrets.token_bytes(32), secrets.randbelow(n).
+    metadata:
+      category: security
+      cwe: ["CWE-330: Use of Insufficiently Random Values"]
+      confidence: MEDIUM
+    pattern-regex: \brandom\.(?:randbytes|getrandbits|normalvariate|gauss|uniform|triangular|betavariate|expovariate|lognormvariate|paretovariate|weibullvariate|vonmisesvariate|choices|sample)\s*\(

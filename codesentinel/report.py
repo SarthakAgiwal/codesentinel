@@ -18,6 +18,7 @@ from pathlib import Path
 from . import __version__
 from .branding import APP_NAME
 from .store import ACCEPTED, CONFIRMED, NOT_EXPLOITABLE, PROPOSED_NE, TO_VERIFY, URGENT
+from .models import redact_code
 
 SEVERITIES = ["critical", "high", "medium", "low", "info"]
 SEV_HEX = {"critical": "B42318", "high": "D9480F", "medium": "B08800", "low": "2F6F9F", "info": "667085"}
@@ -349,6 +350,9 @@ def build_report_data(project: str, findings: list[dict], triage: dict, inventor
         fixed = _fixed_version(d.get("message", ""))
         ti = threat_intel(d["cve"]) if d.get("cve") else {"text": "", "kev": None}
         fx = fixes.get(d["fingerprint"])
+        if fx:                                       # scans saved by older versions: mask again on the way out
+            fx = dict(fx, before=redact_code(fx.get("before", ""), d.get("file", "")),
+                      after=redact_code(fx.get("after", ""), d.get("file", "")))
         if not fx:                                   # dependencies / secrets / config: exact fix from the data
             try:
                 f_ = rule_fix(d, Path(repo) if repo else None, inventory or {}, fixed)
@@ -359,7 +363,8 @@ def build_report_data(project: str, findings: list[dict], triage: dict, inventor
             id="", severity=severity, category=d["category"], title=_title(d), location=_loc(d),
             cwe=d["cwe"] or ("CWE-798" if d["category"] == "secret" else ""), cve=d["cve"], state=state,
             tools=", ".join(d["tools"]),
-            message=(d.get("message") or "").strip(), snippet=d.get("snippet") or "", line=d.get("line", 0),
+            message=(d.get("message") or "").strip(), snippet=redact_code(d.get("snippet") or "", d.get("file", "")),
+            line=d.get("line", 0),
             recommendation=_recommendation(d, fixed), note=note, package=d.get("package", ""),
             version=d.get("version", ""), fixed=fixed, ai=ai, intel=ti["text"], exploited=bool(ti["kev"]), fix=fx or {},
             rule=d["rule_id"]))

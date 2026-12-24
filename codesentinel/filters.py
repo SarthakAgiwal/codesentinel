@@ -113,6 +113,8 @@ def import_only(f: Finding, ctx: "Context") -> str | None:
 
 
 # ---------------------------------------------------------------- 3. placeholder secrets
+CODE_SUFFIXES = {".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".py", ".cs", ".java", ".kt", ".go", ".rb", ".php",
+                 ".scala", ".swift", ".vb"}
 PLACEHOLDER_WORDS = (
     "example", "changeme", "change_me", "placeholder", "dummy", "sample", "your_",
     "your-", "xxxx", "****", "redacted", "insert", "todo", "fixme", "<", "${", "{{",
@@ -175,6 +177,12 @@ def placeholder_secret(f: Finding, ctx: "Context") -> str | None:
         if v in KNOWN_FAKE:
             continue
         if any(w in low for w in PLACEHOLDER_WORDS):
+            # "changeme-super-secret-jwt" written in server.js IS the live key until someone changes it - a
+            # default credential the app ships with. Only a bare "changeme" or a template file is a placeholder.
+            if ("changeme" in low or "change_me" in low) and low not in ("changeme", "change_me") \
+                    and Path(f.file).suffix.lower() in CODE_SUFFIXES and not _non_prod_reason(f.file) \
+                    and not re.search(r"(example|sample|template|\.dist)", f.file, re.I):
+                return None
             continue
         if len(set(v)) <= 3:                       # "aaaaaaaa", "12121212"
             continue
@@ -386,7 +394,8 @@ def _window(f: Finding, ctx: "Context", before: int, after: int) -> str | None:
 
 _SECURITY_USE = re.compile(r"(?i)otp|token|passw|pwd|secret|\bkey|api_?key|salt|nonce|session|csrf|xsrf|reset|"
                            r"verif|auth|captcha|\bpin\b|\bcode\b|txn|transaction|order_?id|orderid|payment|"
-                           r"invoice|ref(?:erence)?_?(?:no|id)|voucher|coupon|uuid|guid|hash|sign|crypt|cookie")
+                           r"invoice|ref(?:erence)?_?(?:no|id)|voucher|coupon|uuid|guid|hash|sign|crypt|cookie|remember|"
+                           r"set_cookie|setcookie|\bid\b")
 
 
 _FUNC_DECL = re.compile(r"\b(?:function|def|func|public|private|protected|internal|static|async)\b[^=;{]*\(|"
@@ -398,7 +407,7 @@ def randomness_not_for_security(f: Finding, ctx: "Context") -> str | None:
     not guess. Kept when the value is named or used like an OTP, token, password, ID or payment reference."""
     if f.cwe not in ("CWE-330", "CWE-338") or f.category != "sast":
         return None
-    w = _window(f, ctx, 0, 4)
+    w = _window(f, ctx, 0, 15)          # follow the value a little further: it is often stored ~10 lines later
     if w is None:
         return None
     lines = w.splitlines()
@@ -406,6 +415,9 @@ def randomness_not_for_security(f: Finding, ctx: "Context") -> str | None:
         return None
     m = re.search(r"([$\w.\[\]'\"-]+)\s*(?:=|:)\s*[^=]", lines[0])     # the variable that receives the value
     var = m.group(1).split("[")[0].strip() if m else ""
+    if not var:                                       # new Random().nextBytes(bytes): the array is filled in place
+        m = re.search(r"\.next\w*\(\s*(\w+)\s*\)", lines[0])
+        var = m.group(1) if m else ""
     if var and any(var in l and _SECURITY_USE.search(l) for l in lines[1:]):
         return None                                   # e.g. $n = mt_rand(); ... $_SESSION['captcha'] = $n;
     above = (_window(f, ctx, 40, 0) or "").splitlines()       # includes the line itself (one-line methods)
@@ -475,8 +487,16 @@ def sql_parameterised(f: Finding, ctx: "Context") -> str | None:
     before = _window(f, ctx, 25, 0)
     if after is None or before is None or not _PARAM_BIND.search(after):
         return None
-    m = re.search(r"\(\s*(\w+)\s*[,)]", after.splitlines()[0])            # new SqlCommand(updateQuery, con)
+    lines = after.splitlines()
+    first = lines[0]
+    if _SQL_BUILT.search(first):
+        return None                                   # query text joined right here: "... '" + id + "'"
+    m = re.search(r"\(\s*(\w+)\s*[,)]", first)                             # new SqlCommand(updateQuery, con)
+    if not m and first.rstrip().endswith("(") and len(lines) > 1:            # prepareStatement(\n    sql, ...
+        m = re.match(r"\s*(\w+)\s*[,)]", lines[1])
     var = m.group(1) if m else ""
+    if not var and not re.search(r"\(\s*[\"'@$]", first):
+        return None                                   # cannot tell where the query text comes from - keep it
     built = [l for l in before.splitlines() if var and re.search(rf"\b{re.escape(var)}\b\s*(?:\+?=)", l)]
     if any(_SQL_BUILT.search(l) for l in built) or (not var and _SQL_BUILT.search(after.splitlines()[0])):
         return None                                   # query text still built from variables
@@ -538,9 +558,27 @@ def third_party_library(f: Finding, ctx: "Context") -> str | None:
     return None
 
 
+# ---------------------------------------------------------------- program started without a shell
+NO_SHELL_RULES = {"B603", "B607"}       # Bandit: "subprocess call - check for untrusted input", "partial path"
+SHELL_TRUE_RE = re.compile(r"shell\s*=\s*True")
+
+
+def subprocess_without_shell(f: Finding, ctx: "Context") -> str | None:
+    """subprocess.run(["ping", "-c", "1", host]) - the program is fixed and arguments are passed as a list with
+    no shell, so a user value cannot add commands. Bandit still notes it (B603/B607) as a reminder only."""
+    rules = {m["rule_id"] for m in f.merged} or {f.rule_id}
+    if not rules <= NO_SHELL_RULES:
+        return None
+    line = _secret_line(f, ctx)
+    if not line or SHELL_TRUE_RE.search(line):
+        return None
+    return "Program started with a fixed name and an argument list, without a shell - no command injection"
+
+
 FILTERS = [suppressed_by_file, scanner_report, non_prod_path, test_fixture_secret, import_only,
            placeholder_secret, dev_only_dependency, lockfile_pinned, regex_input_escaped, third_party_library,
-           randomness_not_for_security, hash_not_for_security, html_sink_only_safe_values, sql_parameterised]
+           randomness_not_for_security, hash_not_for_security, html_sink_only_safe_values, sql_parameterised,
+           subprocess_without_shell]
 FILTER_LABELS = {
     "suppressed_by_file": "Accepted in ignore file",
     "scanner_report": "Inside an old scanner report",
@@ -556,6 +594,7 @@ FILTER_LABELS = {
     "hash_not_for_security": "Hash not used for security",
     "html_sink_only_safe_values": "Only safe values written to the page",
     "sql_parameterised": "SQL values bound as parameters",
+    "subprocess_without_shell": "Program started without a shell",
 }
 
 

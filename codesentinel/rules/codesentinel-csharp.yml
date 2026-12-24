@@ -97,3 +97,21 @@ rules:
       cwe: ["CWE-209: Generation of Error Message Containing Sensitive Information"]
       confidence: MEDIUM
     pattern-regex: (?:return|Ok|BadRequest|StatusCode|Json|Content|Problem)\s*\([^;]*\b(?:ex|e|exception|err)\.(?:Message|StackTrace|ToString\(\)|InnerException)
+
+  - id: codesentinel.csharp.sql-built-from-strings
+    languages: [regex]
+    severity: ERROR
+    paths: {include: ["*.cs"]}
+    message: >-
+      The SQL query text is built by joining strings with values. If any of them comes from the request (an email,
+      a search term, an ID), an attacker can change the query - read other users' data, log in without a
+      password or delete records (SQL injection). Put @placeholders in the query and pass the values with
+      cmd.Parameters.AddWithValue("@email", dto.Email), or use the ORM.
+    metadata:
+      category: security
+      cwe: ["CWE-89: Improper Neutralization of Special Elements used in an SQL Command ('SQL Injection')"]
+      confidence: MEDIUM
+    pattern-either:
+      - pattern-regex: (?i)"\s*(?:SELECT|INSERT|UPDATE|DELETE|EXEC)\b[^"]*"\s*\+\s*(?!")[\w.(]
+      - pattern-regex: (?i)\$@?"\s*(?:SELECT|INSERT|UPDATE|DELETE|EXEC)\b[^"]*\{
+      - pattern-regex: (?i)string\.Format\(\s*"\s*(?:SELECT|INSERT|UPDATE|DELETE|EXEC)\b

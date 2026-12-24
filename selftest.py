@@ -411,5 +411,65 @@ check("web.config weaknesses are reported", sorted(r[0].rsplit(".", 1)[-1] for r
 check("CodeSentinel C# rules ship with the app",
       (Path(__file__).parent / "codesentinel" / "rules" / "codesentinel-csharp.yml").is_file(), True)
 
+print("-- Secret masking in report code snippets (v0.15.1)")
+from codesentinel.models import redact_code
+_pw = "Vb7" + "#kQ2zLm9" + "pXw4R"                       # built at runtime - no secret-looking literal in the repo
+_env = redact_code(f"APP_ENV=production\nSMTP_PASSWORD={_pw}\nDB_PASS='ab#{_pw}'", ".env")
+check("a password containing '#' is masked, also on lines next to the finding", _pw in _env, False)
+check("quoted passwords with spaces are masked to the closing quote",
+      redact_code('password = "my long pass phrase"', "a.py"), 'password = "my l****(19 chars)"')
+
+print("-- v0.16: CodeSentinel-Bench scoring, new rules, filters")
+import json as _json
+import yaml as _yaml
+from codesentinel.bench import Label, build_bench, score
+from codesentinel.filters import subprocess_without_shell
+from codesentinel.normalize import _cwe
+from codesentinel.store import is_test_project
+_src = Path(tempfile.mkdtemp()); _dst = Path(tempfile.mkdtemp())
+(_src / "a.py").write_text('x = 1\nos.system("ping " + h)  # @VULN CWE-78\n# @SAFE-NEXT CWE-78\nsubprocess.run(["ping", h])\n',
+                           encoding="utf-8")
+_labels = build_bench(_src, _dst)
+check("bench labels: line numbers after removing label-only lines", [(l.line, l.real) for l in _labels], [(2, True), (3, False)])
+check("bench labels never reach the scanned copy", "@VULN" in (_dst / "a.py").read_text() or "@SAFE" in (_dst / "a.py").read_text(), False)
+_f = Finding(tool="Semgrep", rule_id="os-system", category="sast", severity="high", message="", file="a.py", line=2, cwe="CWE-78")
+_s = score("t", _labels, [_f], [])
+check("finding on the vulnerable line is not also a false alarm on the safe twin next to it",
+      [l.result for l in _s.labels], ["FOUND", "QUIET"])
+_rules = [r["id"] for fn in Path("codesentinel/rules").glob("*.yml") for r in _yaml.safe_load(fn.read_text())["rules"]]
+check("rule ids are unique", len(_rules), len(set(_rules)))
+check("Bandit B506 (yaml.load) is reported as CWE-502", _cwe({}, {"ruleId": "B506"}), "CWE-502")
+for _line, _want in {'JWT_SECRET = "changeme-super-secret-jwt"': "keep", 'JWT_SECRET = "changeme"': "fp"}.items():
+    (tmp / "srv.js").write_text(_line + "\n", encoding="utf-8")
+    _f = Finding(tool="Semgrep", rule_id="hardcoded", category="secret", severity="high", message="", file="srv.js", line=1)
+    check(_line, "fp" if placeholder_secret(_f, Context(repo=tmp)) else "keep", _want)
+for _line, _want in {'subprocess.run(["ping", "-c", "1", host])': "fp", 'subprocess.run(["sh", "-c", c], shell=True)': "keep"}.items():
+    (tmp / "p.py").write_text(_line + "\n", encoding="utf-8")
+    _f = Finding(tool="Bandit", rule_id="B603", category="sast", severity="low", message="", file="p.py", line=1)
+    check(_line, "fp" if subprocess_without_shell(_f, Context(repo=tmp)) else "keep", _want)
+from codesentinel.filters import randomness_not_for_security, sql_parameterised
+_java = ("String sql = \"SELECT * FROM U WHERE N=? AND P='\" + param + \"'\";\n"
+         "java.sql.PreparedStatement st =\n    con.prepareStatement(\n        sql,\n        1);\nst.setString(1, x);\n")
+(tmp / "Q.java").write_text(_java, encoding="utf-8")
+_f = Finding(tool="Semgrep", rule_id="tainted-sql", category="sast", severity="high", message="", file="Q.java", line=3, cwe="CWE-89")
+check("SQL joined with user data stays reported even when prepareStatement() wraps lines", sql_parameterised(_f, Context(repo=tmp)), None)
+(tmp / "R.java").write_text("byte[] bytes = new byte[10];\nnew java.util.Random().nextBytes(bytes);\n"
+                            "String rememberMeKey = encode(bytes);\n", encoding="utf-8")
+_f = Finding(tool="Semgrep", rule_id="weak-random", category="sast", severity="medium", message="", file="R.java", line=2, cwe="CWE-330")
+check("Random().nextBytes(bytes) used for a remember-me key stays reported", randomness_not_for_security(_f, Context(repo=tmp)), None)
+check("test projects are never exported as training data",
+      (is_test_project("CodeSentinel-Bench"), is_test_project("juice-shop"), is_test_project("ISL")), (True, True, False))
+
+print("-- v0.17: C# answer key, lock-file-less dependencies")
+from codesentinel.bench import issueblot_labels
+from codesentinel.runner import synthesize_lockfiles, _lowest_version
+_ib = Path(tempfile.mkdtemp()); (_ib / "A.cs").write_text("int a;\n// CTSECISSUE:SQLInjection\ncmd.CommandText = q + x;\n", encoding="utf-8")
+_clean = Path(tempfile.mkdtemp())
+check("IssueBlot marker labels the next code line", [(l.line, l.cwe) for l in issueblot_labels(_ib, _clean)], [(3, "89")])
+check("IssueBlot markers are removed, line numbers kept", (_clean / "A.cs").read_text().splitlines()[1:], ["", "cmd.CommandText = q + x;"])
+check("lowest version from a package.json range", [_lowest_version(v) for v in ("^4.17.4", "~1.2", "*")], ["4.17.4", "1.2.0", None])
+_np = Path(tempfile.mkdtemp()); (_np / "package.json").write_text('{"dependencies": {"lodash": "^4.17.4"}}', encoding="utf-8")
+check("package.json without a lock file gets a lock file for osv-scanner", list(synthesize_lockfiles(_np, Path(tempfile.mkdtemp()))), ["package-lock.json"])
+
 print(f"\n{'ALL PASSED' if not failures else f'{failures} FAILED'}")
 raise SystemExit(1 if failures else 0)

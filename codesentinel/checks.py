@@ -150,8 +150,8 @@ def library_results(root: Path) -> list:
 def web_config_results(root: Path) -> list:
     """ASP.NET web.config settings that are missing (so no single line can be flagged by a pattern)."""
     res = []
-    for p in root.rglob("web.config"):
-        if not p.is_file() or p.stat().st_size > 2_000_000:
+    for p in root.rglob("*.config"):                  # Web.config / web.config / WEB.CONFIG (Linux is case-sensitive)
+        if p.name.lower() != "web.config" or not p.is_file() or p.stat().st_size > 2_000_000:
             continue
         rel = p.relative_to(root).as_posix()
         if any(part in NOT_OWN_CODE for part in rel.split("/")[:-1]):

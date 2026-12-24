@@ -206,8 +206,16 @@ def build_rule_pack(archive: bytes | Path, out_dir: Path, log: Log = print) -> i
                 meta = r.get("metadata") or {}
                 if meta.get("category") != "security":
                     continue
-                if "pro" in str(meta.get("license", "")).lower() or r.get("options", {}).get("interfile"):
+                if "pro" in str(meta.get("license", "")).lower():
                     continue                                         # needs Semgrep Pro
+                if (r.get("options") or {}).get("interfile"):
+                    # "interfile" rules follow data across files in Semgrep Pro. Open-source Semgrep can still run
+                    # them inside one file (e.g. Java servlet XSS: request -> response.getWriter()), so keep them
+                    # in that mode instead of dropping them.
+                    r = {**r, "options": {k: v for k, v in r["options"].items() if k != "interfile"}}
+                    if not r["options"]:
+                        r.pop("options")
+                    r["metadata"] = {k: v for k, v in meta.items() if k != "interfile"}
                 # same rule id as the Semgrep registry (path.to.file.rule-id), so results, fingerprints and
                 # the AI model see identical names whether rules came from the registry or this pack
                 stem = parts[-1].rsplit(".", 1)[0]

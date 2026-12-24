@@ -71,18 +71,22 @@ _SECRET_NAME = re.compile(
     r"""^(?P<pre>\s*(?:#|//|--|;)?\s*(?:export\s+|set\s+|const\s+|let\s+|var\s+)?["']?"""
     r"""(?P<name>[\w.\-]*?(?:pass(?:word|wd|phrase)?|pwd|secret|token|api[_\-]?key|apikey|private[_\-]?key|"""
     r"""access[_\-]?key|client[_\-]?secret|auth[_\-]?key|credential|conn(?:ection)?[_\-]?str(?:ing)?|dsn|salt)"""
-    r"""[\w.\-]*)["']?\s*(?:[:=]|=>)\s*)(?P<q>["'`]?)(?P<val>[^\s"'`#,;]{4,})""", re.I)
-_ENV_ASSIGN = re.compile(r"^(?P<pre>\s*(?:#\s*)?(?:export\s+)?(?P<name>[A-Za-z_][A-Za-z0-9_]*)\s*=\s*)(?P<q>[\"']?)"
-                         r"(?P<val>[^\s\"'#]{6,})")
+    r"""[\w.\-]*)["']?\s*(?:[:=]|=>)\s*)"""
+    r"""(?:(?P<q>["'`])(?P<qv>[^"'`\n]{4,})|(?P<val>[^\s"'`,;]{4,}))""", re.I)
+_ENV_ASSIGN = re.compile(r"^(?P<pre>\s*(?:#\s*)?(?:export\s+)?(?P<name>[A-Za-z_][A-Za-z0-9_]*)\s*=\s*)"
+                         r"(?:(?P<q>[\"'])(?P<qv>[^\"'\n]{6,})|(?P<val>[^\s\"']{6,}))")
 _SAFE_VALUES = re.compile(r"^(true|false|null|none|localhost|\d+|https?://[^@]*|os\.environ.*|process\.env.*|"
                           r"getenv.*|\$\{.*|<.*>|\*+.*|.*\*\*\*\*\(\d+ chars\))$", re.I)
 
 
 def _mask_match(m: re.Match) -> str:
-    val = m.group("val")
+    # A '#' inside a value is part of the password ("Pa#ss..."), not a comment - comments need a space before
+    # them, which already ends the value. Quoted values are masked up to the closing quote, spaces included.
+    q = m.group("q") or ""
+    val = m.group("qv") if q else m.group("val")
     if "****" in val or _SAFE_VALUES.match(val):          # already masked, or not a secret
         return m.group(0)
-    return f"{m.group('pre')}{m.group('q')}{mask_secret(val)}"
+    return f"{m.group('pre')}{q}{mask_secret(val)}"
 
 
 def redact_code(code: str, file: str = "") -> str:

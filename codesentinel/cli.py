@@ -133,6 +133,90 @@ def _print_inventory(inv) -> None:
         console.print(f"[yellow]! {w}[/]")
 
 
+@app.command("bench-prepare")
+def bench_prepare(
+    source: Path = typer.Argument(..., help="Test project folder: OWASP Juice Shop, OWASP Benchmark (Java/Python), "
+                                            "or a folder with @VULN / @SAFE labels"),
+    out: Path = typer.Option(Path("."), "--out", "-o", help="Where to write <name>.zip and <name>-answers.json"),
+    name: str = typer.Option(None, "--name", help="Project name (default: the folder name)"),
+):
+    """Turn a test project into a scan-ready zip plus its answer key (hints that give answers away are removed)."""
+    from .bench import prepare
+    z, a, n = prepare(source, out, name)
+    console.print(f"[green]Ready:[/] {z}  ({n} labelled lines in {a.name})")
+    console.print(f"Next: scan {z.name} in the app (or: scan {z} -y), then run\n"
+                  f"  python -m codesentinel.cli bench <scan folder> --answers {a}")
+
+
+@app.command()
+def bench(
+    results: Path = typer.Argument(..., help="Scan folder of a test project (with inventory.json)"),
+    answers: Path = typer.Option(None, "--answers", "-a",
+                                 help="answers.json (CodeSentinel-Bench), OWASP Benchmark expectedresults-*.csv, "
+                                      "or the Juice Shop source folder"),
+    repo: Path = typer.Option(None, "--repo", "-r", help="Scanned source folder (default: from inventory.json)"),
+    out: Path = typer.Option(None, "--out", "-o", help="Scorecard CSV (default: <results>/scorecard.csv)"),
+    show: int = typer.Option(40, "--show", help="How many missed / hidden / false-alarm lines to list"),
+):
+    """Score a scan against an answer key: real vulnerabilities found, hidden by mistake, missed; false alarms."""
+    from .bench import load_answers, score, write_scorecard
+    inv_file = results / "inventory.json"
+    inv = json.loads(inv_file.read_text(encoding="utf-8")) if inv_file.is_file() else {}
+    repo = repo or (Path(inv["root"]) if inv.get("root") and Path(inv["root"]).exists() else None)
+    if answers is None:                                   # the built-in test project knows its own answers
+        answers = Path(__file__).with_name("bench_data") / "CodeSentinel-Bench-answers.json"
+        if "codesentinel-bench" not in str(inv.get("name", results.name)).lower():
+            console.print("[red]Give the answer key with --answers (only CodeSentinel-Bench is built in).[/]")
+            raise typer.Exit(1)
+    name, labels = load_answers(answers, repo)
+    if not labels:
+        console.print("[red]The answer key has no labelled lines that match this project.[/]")
+        raise typer.Exit(1)
+    a = analyze(results, repo, save=False)
+    open_f, hidden_f = list(a.open), list(a.hidden)
+    project = inv.get("name") or results.name
+    try:                      # findings the AI (or a person) marked not exploitable in the app count as hidden
+        from .store import NOT_EXPLOITABLE, PROPOSED_NE, Store
+        tri = Store().triage_for(project)
+    except Exception:
+        tri = {}
+    if tri:
+        moved = [f for f in open_f if f.fingerprint in tri and tri[f.fingerprint]["state"] in (PROPOSED_NE, NOT_EXPLOITABLE)]
+        for f in moved:
+            f.filtered_by = "AI" if tri[f.fingerprint]["state"] == PROPOSED_NE else f"triage by {tri[f.fingerprint]['user']}"
+        open_f = [f for f in open_f if f not in moved]
+        hidden_f += moved
+        if moved:
+            console.print(f"[dim]{len(moved)} finding(s) marked not exploitable in the app (AI or person) count as set aside.[/]")
+    ai_sarif = results / "ai-finder.sarif"
+    console.print("[dim]AI finder results included (ai-finder.sarif).[/]" if ai_sarif.is_file() else
+                  "[dim]No AI finder results in this scan - run 'ai find' first to include AI-predicted issues.[/]")
+    s = score(name, labels, open_f, hidden_f)
+    out = out or results / "scorecard.csv"
+    write_scorecard(s, out)
+    console.print(f"\n[bold]{s.as_text()}[/]")
+    t = Table(title="Result per weakness (CWE)")
+    for c in ("CWE", "Real", "Found", "Hidden", "Missed", "Safe twins", "False alarms"):
+        t.add_column(c, justify="right" if c != "CWE" else "left")
+    for cwe in sorted({l.cwe for l in labels}, key=lambda c: int(c) if c.isdigit() else 0):
+        ls = [l for l in labels if l.cwe == cwe]
+        n = lambda r: sum(1 for l in ls if l.result == r)
+        t.add_row(f"CWE-{cwe}", str(sum(l.real for l in ls)), str(n("FOUND")), str(n("HIDDEN")), str(n("MISSED")),
+                  str(sum(not l.real for l in ls)), str(n("FALSE ALARM")))
+    console.print(t)
+    bad = [l for l in labels if l.result in ("MISSED", "HIDDEN", "FALSE ALARM")]
+    if bad:
+        t2 = Table(title=f"To fix ({min(show, len(bad))} of {len(bad)})")
+        for c in ("Result", "Where", "CWE", "Detail"):
+            t2.add_column(c, overflow="fold")
+        for l in bad[:show]:
+            t2.add_row(l.result, f"{l.file}:{l.line}" if l.line else l.file, f"CWE-{l.cwe}",
+                       "; ".join(l.by) or l.note)
+        console.print(t2)
+    console.print(f"[dim]{s.extra_open} other open finding(s) are not in the answer key (may still be real).[/]")
+    console.print(f"Scorecard (open in Excel): {out}")
+
+
 @app.command()
 def inventory(
     source: Path = typer.Argument(..., help="Source code .zip"),

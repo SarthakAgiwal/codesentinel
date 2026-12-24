@@ -26,6 +26,15 @@ from .paths import data_dir
 # ---------------------------------------------------------------- triage states
 TO_VERIFY, CONFIRMED, URGENT = "To Verify", "Confirmed", "Urgent"
 PROPOSED_NE, NOT_EXPLOITABLE, ACCEPTED = "Proposed Not Exploitable", "Not Exploitable", "Accepted Risk"
+
+# Test projects used to MEASURE the app. Their triage must never become training data, or the AI would be
+# graded on answers it was taught (the score would look better than the AI really is).
+TEST_PROJECT_WORDS = ("codesentinel-bench", "juice-shop", "juice shop", "juiceshop")
+
+
+def is_test_project(name: str) -> bool:
+    low = (name or "").lower()
+    return any(w in low for w in TEST_PROJECT_WORDS)
 STATES = [TO_VERIFY, CONFIRMED, URGENT, PROPOSED_NE, NOT_EXPLOITABLE, ACCEPTED]
 NOTE_REQUIRED = {PROPOSED_NE, NOT_EXPLOITABLE, ACCEPTED}
 ADMIN_ONLY_STATES = {NOT_EXPLOITABLE}          # analysts propose, an admin confirms (four-eyes)
@@ -310,7 +319,7 @@ class Store:
         with open(target, "w", encoding="utf-8") as fh:
             for r in self.db.execute(q, (project,) if project else ()):
                 label = TRAINING_LABEL.get(r["state"])
-                if label is None or not r["include_ai"]:
+                if label is None or not r["include_ai"] or is_test_project(r["project"]):
                     continue
                 f = json.loads(r["finding"] or "{}")
                 fh.write(json.dumps({

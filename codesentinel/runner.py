@@ -7,6 +7,7 @@
 """
 from __future__ import annotations
 
+import json
 import os
 import re
 import subprocess
@@ -101,6 +102,98 @@ def _has_files(repo: Path, suffixes: tuple[str, ...], limit: int = 20000) -> boo
     return False
 
 
+LOCK_FILES = {"package.json": ("package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml", "bun.lockb"),
+              "composer.json": ("composer.lock",)}
+NOLOCK_NOTE = ("No lock file in this project, so the version above is the lowest one {manifest} allows ({spec}). "
+               "The installed version may be newer and already fixed - add the lock file to the zip for exact results.")
+
+
+def _lowest_version(spec: str) -> str | None:
+    """'^4.17.4' -> '4.17.4', '~1.2' -> '1.2.0', '>=2 <3' -> '2.0.0'; None for tags, URLs and '*'."""
+    spec = (spec or "").strip()
+    if not spec or spec in ("*", "latest", "x") or any(t in spec for t in ("://", "git", "file:", "link:", "workspace:", "/")):
+        return None
+    m = re.search(r"(\d+)(?:\.(\d+|x|\*))?(?:\.(\d+|x|\*))?", spec)
+    if not m:
+        return None
+    parts = [p if p and p.isdigit() else "0" for p in m.groups()]
+    return ".".join(parts)
+
+
+def synthesize_lockfiles(repo: Path, dest: Path) -> dict[str, str]:
+    """package.json / composer.json without a lock file: write a minimal lock file listing the direct
+    dependencies at their lowest allowed version, so osv-scanner can check them. Returns {lock path: manifest}."""
+    made: dict[str, str] = {}
+    for manifest, locks in LOCK_FILES.items():
+        for p in repo.rglob(manifest):
+            rel = p.relative_to(repo)
+            if SKIP_DIRS.intersection(rel.parts) or any((p.parent / l).exists() for l in locks):
+                continue
+            try:
+                data = json.loads(p.read_text(encoding="utf-8-sig"))
+            except (OSError, ValueError):
+                continue
+            out_dir = dest / rel.parent
+            if manifest == "package.json":
+                pkgs = {"": {"name": data.get("name", "app"), "version": data.get("version", "0.0.0")}}
+                for section, dev in (("dependencies", False), ("devDependencies", True)):
+                    for name, spec in (data.get(section) or {}).items():
+                        v = _lowest_version(str(spec))
+                        if v:
+                            pkgs[f"node_modules/{name}"] = {"version": v, **({"dev": True} if dev else {})}
+                if len(pkgs) == 1:
+                    continue
+                lock, body = out_dir / "package-lock.json", {"name": pkgs[""]["name"], "lockfileVersion": 3,
+                                                              "requires": True, "packages": pkgs}
+            else:
+                entries = {"packages": [], "packages-dev": []}
+                for section, key in (("require", "packages"), ("require-dev", "packages-dev")):
+                    for name, spec in (data.get(section) or {}).items():
+                        v = _lowest_version(str(spec))
+                        if v and "/" in name:                          # skip "php" and "ext-*"
+                            entries[key].append({"name": name, "version": v})
+                if not entries["packages"] and not entries["packages-dev"]:
+                    continue
+                lock, body = out_dir / "composer.lock", entries
+            out_dir.mkdir(parents=True, exist_ok=True)
+            lock.write_text(json.dumps(body, indent=1), encoding="utf-8")
+            specs = {**(data.get("dependencies") or {}), **(data.get("devDependencies") or {}),
+                     **(data.get("require") or {}), **(data.get("require-dev") or {})}
+            made[lock.relative_to(dest).as_posix()] = json.dumps({"manifest": rel.as_posix(), "specs": specs})
+    if made:
+        (dest / "manifests.json").write_text(json.dumps(made), encoding="utf-8")
+    return made
+
+
+def fix_nolock_sarif(sarif: Path, dest: Path) -> None:
+    """Point results from the synthesized lock files back at the real package.json / composer.json and say
+    that the version is an estimate."""
+    try:
+        made = json.loads((dest / "manifests.json").read_text(encoding="utf-8"))
+        data = json.loads(sarif.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return
+    for run in data.get("runs", []):
+        for res in run.get("results", []):
+            for loc in res.get("locations", []):
+                art = loc.get("physicalLocation", {}).get("artifactLocation", {})
+                uri = art.get("uri", "").replace("\\", "/")
+                key = next((k for k in made if uri.endswith(k)), None)
+                if not key:
+                    continue
+                info = json.loads(made[key])
+                art["uri"] = info["manifest"]
+                text = res.get("message", {}).get("text", "")
+                pkg = (re.search(r"Package '([^'@]+(?:@[^'@]+)?)@", text)          # osv-scanner
+                       or re.search(r"Package:\s*(\S+)", text))                      # Trivy
+                name = (pkg.group(1).split(":")[-1] if pkg else "")
+                spec = info["specs"].get(name, "?")
+                msg = res.setdefault("message", {})
+                msg["text"] = msg.get("text", "") + "\n" + NOLOCK_NOTE.format(manifest=Path(info["manifest"]).name,
+                                                                              spec=spec)
+    sarif.write_text(json.dumps(data), encoding="utf-8")
+
+
 def _commands(repo: Path, out: Path, semgrep_config: str, profile: str | None = None
               ) -> list[tuple[str, list[str], Path, set[int]]]:
     """(name, command, sarif file, exit codes that mean 'finished fine').
@@ -148,6 +241,18 @@ def _commands(repo: Path, out: Path, semgrep_config: str, profile: str | None = 
     if which("osv-scanner"):
         cmds.append(("osv-scanner", [*tcmd("osv-scanner"), "scan", "source", "-r", "--format", "sarif",
                                      "--output", str(o("osv")), "."], o("osv"), {0, 1, 128}))
+    # package.json / composer.json shipped without a lock file: check the direct dependencies from a generated
+    # lock file. Trivy first (offline database), osv-scanner as well; each lock file is named explicitly.
+    nolock = out / "_nolock"
+    made = synthesize_lockfiles(repo, nolock) if "vuln" in trivy_scanners else {}
+    if made and which("trivy"):
+        cmds.append(("trivy-nolock", [*tcmd("trivy"), "fs", "--scanners", "vuln", "--include-dev-deps",
+                                      "--format", "sarif", "-o", str(o("trivy-nolock")), str(nolock)],
+                     o("trivy-nolock"), {0}))
+    if made and which("osv-scanner"):
+        locks = [a for k in made for a in ("-L", str(nolock / k))]
+        cmds.append(("osv-scanner-nolock", [*tcmd("osv-scanner"), "scan", "source", *locks, "--format", "sarif",
+                                            "--output", str(o("osv-nolock"))], o("osv-nolock"), {0, 1, 128}))
     return cmds
 
 
@@ -164,7 +269,9 @@ def run_scan(repo: str | Path, out: str | Path | None = None, log: Log = print,
     from .knowledge import resolve_semgrep_config
     semgrep_config = resolve_semgrep_config(semgrep_config)
     cmds = [c for c in _commands(repo, out, semgrep_config, profile)
-            if not only or c[0] in only or (c[0] == "gitleaks-history" and "gitleaks" in only)]
+            if not only or c[0] in only or (c[0] == "gitleaks-history" and "gitleaks" in only)
+            or (c[0] == "osv-scanner-nolock" and "osv-scanner" in only)
+            or (c[0] == "trivy-nolock" and "trivy" in only)]
     if not cmds:
         log("No scanners found on this machine - see the System page for install commands.")
         return run
@@ -199,6 +306,8 @@ def run_scan(repo: str | Path, out: str | Path | None = None, log: Log = print,
                 code = proc.wait(timeout=timeout)
             secs = time.time() - t0
             if code in ok_codes and sarif.is_file():
+                if name in ("osv-scanner-nolock", "trivy-nolock"):
+                    fix_nolock_sarif(sarif, out / "_nolock")
                 run.results.append(ScannerResult(name, True, secs, sarif))
                 log(f"  ✓ {name} finished in {secs:.0f}s")
             else:

@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CodeSentinel – Free Offline SAST &amp; SCA Source Code Security Scanner</title>
+<meta name="description" content="CodeSentinel is a free, offline source code security scanner for Windows and Linux. SAST, SCA, secret scanning and IaC checks for PHP, C#, Java, Python and JavaScript in one report, with the exact fix for every issue and false positives filtered out.">
+<meta name="keywords" content="CodeSentinel, SAST, SCA, source code security scanner, static application security testing, vulnerability scanner, secret scanner, OWASP Top 10, code review tool, DevSecOps, offline">
+<meta name="author" content="Sarthak Agiwal">
+<link rel="canonical" href="https://sarthakagiwal.github.io/codesentinel/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="CodeSentinel – Free Offline Source Code Security Scanner">
+<meta property="og:description" content="SAST, SCA, secrets and IaC in one report, with the exact fix per issue. 88% of OWASP Benchmark Java vulnerabilities found. Runs offline on Windows and Linux.">
+<meta property="og:url" content="https://sarthakagiwal.github.io/codesentinel/">
+<meta property="og:image" content="https://sarthakagiwal.github.io/codesentinel/social-preview.png">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"SoftwareApplication","name":"CodeSentinel",
+ "applicationCategory":"SecurityApplication","operatingSystem":"Windows, Linux",
+ "description":"Free, offline source code security scanner: SAST, SCA, secret scanning and IaC checks in one report with line-level fixes.",
+ "url":"https://sarthakagiwal.github.io/codesentinel/","downloadUrl":"https://github.com/SarthakAgiwal/codesentinel/releases/latest",
+ "offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},
+ "author":{"@type":"Person","name":"Sarthak Agiwal"}}
+</script>
+<style>
+  :root{--bg:#16203a;--card:#243254;--ink:#fff;--soft:#c8d2e6;--acc:#f06c20}
+  *{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:#f6f7fb;color:#1c2333;line-height:1.55}
+  a{color:var(--acc)}header{background:var(--bg);color:var(--ink);padding:56px 20px 64px}
+  .w{max-width:1040px;margin:0 auto}.k{color:var(--acc);font-weight:700;letter-spacing:.12em;font-size:14px}
+  h1{font-size:clamp(30px,5vw,52px);line-height:1.1;margin:.3em 0}.lead{color:var(--soft);font-size:19px;max-width:720px}
+  .btns{margin-top:26px;display:flex;gap:12px;flex-wrap:wrap}.b{display:inline-block;padding:12px 20px;border-radius:10px;text-decoration:none;font-weight:600}
+  .b1{background:var(--acc);color:#fff}.b2{border:1px solid #5b6b92;color:#fff}
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;margin-top:34px}
+  .s{background:var(--card);border-radius:14px;padding:18px}.s b{display:block;font-size:34px;color:var(--acc)}.s span{color:var(--soft)}
+  section{padding:48px 20px}h2{font-size:28px;margin:0 0 14px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px}
+  .c{background:#fff;border:1px solid #e3e7f0;border-radius:14px;padding:18px}.c h3{margin:0 0 6px;font-size:18px}
+  table{border-collapse:collapse;width:100%;background:#fff}td,th{border:1px solid #e3e7f0;padding:9px 11px;text-align:left}th{background:#eef1f7}
+  .shots{display:flex;gap:16px;flex-wrap:wrap;justify-content:center}.shots img{max-width:100%;width:440px;border-radius:10px;border:1px solid #e3e7f0}
+  pre{background:#0f1629;color:#e6ebf5;padding:16px;border-radius:10px;overflow:auto}footer{padding:30px 20px;color:#667;font-size:14px}
+</style>
+</head>
+<body>
+<header><div class="w">
+  <div class="k">CODESENTINEL</div>
+  <h1>Free, offline source code security scanner</h1>
+  <p class="lead">SAST, SCA, secret scanning and IaC checks for PHP, C#/ASP.NET, Java, Python and JavaScript —
+  in one report, with the exact line to change for every issue and false positives kept out.
+  Runs on Windows and Linux. Your code never leaves your machine.</p>
+  <div class="btns">
+    <a class="b b1" href="https://github.com/SarthakAgiwal/codesentinel/releases/latest">Download free</a>
+    <a class="b b2" href="https://github.com/SarthakAgiwal/codesentinel">View on GitHub</a>
+  </div>
+  <div class="stats">
+    <div class="s"><b>88%</b><span>of OWASP Benchmark Java vulnerabilities found</span></div>
+    <div class="s"><b>69 / 69</b><span>code vulnerabilities in the built-in test project, 0 false alarms</span></div>
+    <div class="s"><b>0</b><span>real vulnerabilities hidden by its false-positive filters</span></div>
+    <div class="s"><b>100%</b><span>offline — no cloud, no account</span></div>
+  </div>
+</div></header>
+
+<section><div class="w">
+  <h2>What CodeSentinel checks</h2>
+  <div class="grid">
+    <div class="c"><h3>Your code (SAST)</h3>SQL injection, XSS, command injection, path traversal, SSRF, XXE, unsafe deserialization, weak crypto and randomness, open redirects — mapped to OWASP Top 10 and CWE.</div>
+    <div class="c"><h3>Secrets</h3>API keys, passwords and connection strings in code, config files and git history — always masked in the app and the report.</div>
+    <div class="c"><h3>Libraries (SCA)</h3>Vulnerable packages in npm, pip, NuGet, Maven and Composer, plus copied-in jQuery, Bootstrap or Lodash, with exploited-in-the-wild (CISA KEV) and EPSS scores.</div>
+    <div class="c"><h3>Config &amp; IaC</h3>Dockerfile, Terraform, web.config: debug mode, cookies without HttpOnly, public S3 buckets, open firewall rules, missing security headers.</div>
+    <div class="c"><h3>Threat model</h3>Entry points, data stores and third parties found in the code, with STRIDE threats linked to the findings.</div>
+    <div class="c"><h3>Reports</h3>PDF, Word and Excel: executive summary, issues grouped with every location, real issues first, false positives in an appendix with the reason.</div>
+  </div>
+</div></section>
+
+<section style="background:#fff"><div class="w">
+  <h2>Every issue comes with the fix</h2>
+  <div class="shots">
+    <img src="images/report-fix-first.png" alt="CodeSentinel report: executive summary with real issues first" loading="lazy">
+    <img src="images/issue-with-fix.png" alt="CodeSentinel issue detail with the exact code change" loading="lazy">
+  </div>
+</div></section>
+
+<section><div class="w">
+  <h2>Measured, not claimed</h2>
+  <p>CodeSentinel includes a <code>bench</code> command that scores a scan against public answer keys. Results with version 0.17 (code findings, before the optional AI review):</p>
+  <table>
+    <tr><th>Test project</th><th>Real vulnerabilities found</th><th>Hidden by mistake</th></tr>
+    <tr><td>CodeSentinel-Bench (5 languages)</td><td>69 of 69</td><td>0</td></tr>
+    <tr><td>OWASP Benchmark Java 1.2</td><td>1,248 of 1,415 (88%)</td><td>0</td></tr>
+    <tr><td>OWASP Benchmark Python 0.1</td><td>261 of 452 (58%)</td><td>0</td></tr>
+    <tr><td>IssueBlot.NET, C# / ASP.NET (marked lines)</td><td>212 of 389 (54%)</td><td>1</td></tr>
+    <tr><td>OWASP Juice Shop (marked lines)</td><td>7 of 35 (20% — mostly business-logic flaws)</td><td>0</td></tr>
+  </table>
+</div></section>
+
+<section style="background:#fff"><div class="w">
+  <h2>Get started</h2>
+<pre>git clone https://github.com/SarthakAgiwal/codesentinel.git
+cd codesentinel
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1      # Linux: source .venv/bin/activate
+python -m pip install -e .
+python -m codesentinel.gui        # open the app</pre>
+  <p>Found a false positive or a missed vulnerability? <a href="https://github.com/SarthakAgiwal/codesentinel/issues/new/choose">Open an issue</a> — every report makes the next version better.</p>
+</div></section>
+
+<footer><div class="w">CodeSentinel is built by Sarthak Agiwal, VAPT consultant. Free public edition; the AI engine is in private development.</div></footer>
+</body>
+</html>

@@ -1,0 +1,670 @@
+{
+ "name": "CodeSentinel-Bench",
+ "labels": [
+  {
+   "file": "config/.env",
+   "line": 2,
+   "cwe": "798",
+   "real": true,
+   "note": ""
+  },
+  {
+   "file": "config/.env",
+   "line": 3,
+   "cwe": "798",
+   "real": true,
+   "note": ""
+  },
+  {
+   "file": "config/Dockerfile",
+   "line": 1,
+   "cwe": "1104",
+   "real": true,
+   "note": ""
+  },
+  {
+   "file": "config/Dockerfile",
+   "line": 5,
+   "cwe": "250",
+   "real": true,
+   "note": ""
+  },
+  {
+   "file": "config/main.tf",
+   "line": 7,
+   "cwe": "284",
+   "real": true,
+   "note": ""
+  },
+  {
+   "file": "config/main.tf",
+   "line": 18,
+   "cwe": "284",
+   "real": true,
+   "note": ""
+  },
+  {
+   "file": "config/web.config",
+   "line": 4,
+   "cwe": "489",
+   "real": true,
+   "note": ""
+  },
+  {
+   "file": "config/web.config",
+   "line": 5,
+   "cwe": "209",
+   "real": true,
+   "note": ""
+  },
+  {
+   "file": "config/web.config",
+   "line": 6,
+   "cwe": "1004",
+   "real": true,
+   "note": ""
+  },
+  {
+   "file": "csharp/AccountController.cs",
+   "line": 16,
+   "cwe": "798",
+   "real": true,
+   "note": ""
+  },
+  {
+   "file": "csharp/AccountController.cs",
+   "line": 21,
+   "cwe": "89",
+   "real": true,
+   "note": ""
+  },
+  {
+   "file": "csharp/AccountController.cs",
+   "line": 29,
+   "cwe": "89",
+   "real": false,
+   "note": ""
+  },
+  {
+   "file": "csharp/AccountController.cs",
+   "line": 37,
+   "cwe": "78",
+   "real": true,
+   "note": ""
+  },
+  {
+   "file": "csharp/AccountController.cs",
+   "line": 43,
+   "cwe": "22",
+   "real": true,
+   "note": ""
+  },
+  {
+   "file": "csharp/AccountController.cs",
+   "line": 49,
+   "cwe": "22",
+   "real": false,
+   "note": ""
+  },
+  {
+   "file": "csharp/AccountController.cs",
+   "line": 56,
+   "cwe": "502",
+   "real": true,
+   "note": ""
+  },
+  {
+   "file": "csharp/AccountController.cs",
+   "line": 62,
+   "cwe": "611",
+   "real": true,
+   "note": ""
+  },
+  {
+   "file": "csharp/AccountController.cs",
+   "line": 69,
+   "cwe": "328",
+   "real": true,
+   "note": ""
+  },
+  {
+   "file": "csharp/AccountController.cs",
+   "line": 75,
+   "cwe": "330",
+   "real": true,
+   "note": ""
+  },
+  {
+   "file": "csharp/AccountController.cs",
+   "line": 81,
+   "cwe": "330",
+   "real": false,
+   "note": ""
+  },
+  {
+   "file": "csharp/AccountController.cs",
+   "line": 86,
+   "cwe": "601",
+   "real": true,
+   "note": ""
+  },
+  {
+   "file": "csharp/AccountController.cs",
+   "line": 91,
+   "cwe": "601",
+   "real": false,
+   "note": ""
+  },
+  {
+   "file": "csharp/AccountController.cs",
+   "line": 96,
+   "cwe": "1004",
+   "real": true,
+   "note": ""
+  },
+  {
+   "file": "csharp/AccountController.cs",
+   "line": 103,
+   "cwe": "209",
+   "real": true,
+   "note": ""
+  },
+  {
+   "file": "java/OrderServlet.java",
+   "line": 20,
+   "cwe": "89",
+   "real": true,
+   "note": ""
+  },
+  {
+   "file": "java/OrderServlet.java",
+   "line": 26,
+   "cwe": "89",
+   "real": false,
+   "note": ""
+  },
+  {
+   "file": "java/OrderServlet.java",
+   "line": 33,
+   "cwe": "79",
+   "real": true,
+   "note": ""
+  },
+  {
+   "file": "java/OrderServlet.java",
+   "line": 37,
+   "cwe": "78",
+   "real": true,
+   "note": ""
+  },
+  {
+   "file": "java/OrderServlet.java",
+   "line": 41,
+   "cwe": "22",
+   "real": true,
+   "note": ""
+  },
+  {
+   "file": "java/OrderServlet.java",
+   "line": 47,
+   "cwe": "502",
+   "real": true,
+   "note": ""
+  },
+  {
+   "file": "java/OrderServlet.java",
+   "line": 52,
+   "cwe": "611",
+   "real": true,
+   "note": ""
+  },
+  {
+   "file": "java/OrderServlet.java",
+   "line": 57,
+   "cwe": "328",
+   "real": true,
+   "note": ""
+  },
+  {
+   "file": "java/OrderServlet.java",
+   "line": 62,
+   "cwe": "328",
+   "real": false,
+   "note": ""
+  },
+  {
+   "file": "java/OrderServlet.java",
+   "line": 67,
+   "cwe": "330",
+   "real": true,
+   "note": ""
+  },
+  {
+   "file": "java/OrderServlet.java",
+   "line": 72,
+   "cwe": "918",
+   "real": true,
+   "note": ""
+  },
+  {
+   "file": "java/OrderServlet.java",
+   "line": 76,
+   "cwe": "601",
+   "real": true,
+   "note": ""
+  },
+  {
+   "file": "java/OrderServlet.java",
+   "line": 81,
+   "cwe": "1004",
+   "real": true,
+   "note": ""
+  },
+  {
+   "file": "node/public/search.js",
+   "line": 4,
+   "cwe": "79",
+   "real": true,
+   "note": ""
+  },
+  {
+   "file": "node/public/search.js",
+   "line": 5,
+   "cwe": "79",
+   "real": false,
+   "note": ""
+  },
+  {
+   "file": "node/public/search.js",
+   "line": 6,
+   "cwe": "922",
+   "real": true,
+   "note": ""
+  },
+  {
+   "file": "node/server.js",
+   "line": 11,
+   "cwe": "798",
+   "real": true,
+   "note": ""
+  },
+  {
+   "file": "node/server.js",
+   "line": 12,
+   "cwe": "798",
+   "real": true,
+   "note": ""
+  },
+  {
+   "file": "node/server.js",
+   "line": 15,
+   "cwe": "89",
+   "real": true,
+   "note": ""
+  },
+  {
+   "file": "node/server.js",
+   "line": 19,
+   "cwe": "89",
+   "real": false,
+   "note": ""
+  },
+  {
+   "file": "node/server.js",
+   "line": 23,
+   "cwe": "78",
+   "real": true,
+   "note": ""
+  },
+  {
+   "file": "node/server.js",
+   "line": 27,
+   "cwe": "78",
+   "real": false,
+   "note": ""
+  },
+  {
+   "file": "node/server.js",
+   "line": 31,
+   "cwe": "79",
+   "real": true,
+   "note": ""
+  },
+  {
+   "file": "node/server.js",
+   "line": 35,
+   "cwe": "22",
+   "real": true,
+   "note": ""
+  },
+  {
+   "file": "node/server.js",
+   "line": 39,
+   "cwe": "601",
+   "real": true,
+   "note": ""
+  },
+  {
+   "file": "node/server.js",
+   "line": 43,
+   "cwe": "95",
+   "real": true,
+   "note": ""
+  },
+  {
+   "file": "node/server.js",
+   "line": 47,
+   "cwe": "1321",
+   "real": true,
+   "note": ""
+  },
+  {
+   "file": "node/server.js",
+   "line": 52,
+   "cwe": "347",
+   "real": true,
+   "note": ""
+  },
+  {
+   "file": "node/server.js",
+   "line": 57,
+   "cwe": "330",
+   "real": true,
+   "note": ""
+  },
+  {
+   "file": "php/orders.php",
+   "line": 7,
+   "cwe": "89",
+   "real": true,
+   "note": ""
+  },
+  {
+   "file": "php/orders.php",
+   "line": 12,
+   "cwe": "89",
+   "real": false,
+   "note": ""
+  },
+  {
+   "file": "php/orders.php",
+   "line": 17,
+   "cwe": "79",
+   "real": true,
+   "note": ""
+  },
+  {
+   "file": "php/orders.php",
+   "line": 21,
+   "cwe": "79",
+   "real": false,
+   "note": ""
+  },
+  {
+   "file": "php/orders.php",
+   "line": 25,
+   "cwe": "78",
+   "real": true,
+   "note": ""
+  },
+  {
+   "file": "php/orders.php",
+   "line": 29,
+   "cwe": "78",
+   "real": false,
+   "note": ""
+  },
+  {
+   "file": "php/orders.php",
+   "line": 33,
+   "cwe": "98",
+   "real": true,
+   "note": ""
+  },
+  {
+   "file": "php/orders.php",
+   "line": 38,
+   "cwe": "22",
+   "real": true,
+   "note": ""
+  },
+  {
+   "file": "php/orders.php",
+   "line": 43,
+   "cwe": "22",
+   "real": false,
+   "note": ""
+  },
+  {
+   "file": "php/orders.php",
+   "line": 47,
+   "cwe": "502",
+   "real": true,
+   "note": ""
+  },
+  {
+   "file": "php/orders.php",
+   "line": 52,
+   "cwe": "502",
+   "real": false,
+   "note": ""
+  },
+  {
+   "file": "php/orders.php",
+   "line": 56,
+   "cwe": "601",
+   "real": true,
+   "note": ""
+  },
+  {
+   "file": "php/orders.php",
+   "line": 60,
+   "cwe": "328",
+   "real": true,
+   "note": ""
+  },
+  {
+   "file": "php/orders.php",
+   "line": 65,
+   "cwe": "328",
+   "real": false,
+   "note": ""
+  },
+  {
+   "file": "php/orders.php",
+   "line": 70,
+   "cwe": "330",
+   "real": true,
+   "note": ""
+  },
+  {
+   "file": "php/orders.php",
+   "line": 74,
+   "cwe": "330",
+   "real": false,
+   "note": ""
+  },
+  {
+   "file": "php/orders.php",
+   "line": 78,
+   "cwe": "918",
+   "real": true,
+   "note": ""
+  },
+  {
+   "file": "php/orders.php",
+   "line": 84,
+   "cwe": "95",
+   "real": true,
+   "note": ""
+  },
+  {
+   "file": "php/orders.php",
+   "line": 89,
+   "cwe": "798",
+   "real": true,
+   "note": ""
+  },
+  {
+   "file": "python/app.py",
+   "line": 14,
+   "cwe": "798",
+   "real": true,
+   "note": ""
+  },
+  {
+   "file": "python/app.py",
+   "line": 21,
+   "cwe": "89",
+   "real": true,
+   "note": ""
+  },
+  {
+   "file": "python/app.py",
+   "line": 27,
+   "cwe": "89",
+   "real": false,
+   "note": ""
+  },
+  {
+   "file": "python/app.py",
+   "line": 33,
+   "cwe": "78",
+   "real": true,
+   "note": ""
+  },
+  {
+   "file": "python/app.py",
+   "line": 39,
+   "cwe": "78",
+   "real": false,
+   "note": ""
+  },
+  {
+   "file": "python/app.py",
+   "line": 45,
+   "cwe": "1336",
+   "real": true,
+   "note": ""
+  },
+  {
+   "file": "python/app.py",
+   "line": 50,
+   "cwe": "502",
+   "real": true,
+   "note": ""
+  },
+  {
+   "file": "python/app.py",
+   "line": 55,
+   "cwe": "502",
+   "real": true,
+   "note": ""
+  },
+  {
+   "file": "python/app.py",
+   "line": 60,
+   "cwe": "502",
+   "real": false,
+   "note": ""
+  },
+  {
+   "file": "python/app.py",
+   "line": 65,
+   "cwe": "22",
+   "real": true,
+   "note": ""
+  },
+  {
+   "file": "python/app.py",
+   "line": 70,
+   "cwe": "918",
+   "real": true,
+   "note": ""
+  },
+  {
+   "file": "python/app.py",
+   "line": 75,
+   "cwe": "601",
+   "real": true,
+   "note": ""
+  },
+  {
+   "file": "python/app.py",
+   "line": 80,
+   "cwe": "95",
+   "real": true,
+   "note": ""
+  },
+  {
+   "file": "python/app.py",
+   "line": 84,
+   "cwe": "328",
+   "real": true,
+   "note": ""
+  },
+  {
+   "file": "python/app.py",
+   "line": 88,
+   "cwe": "328",
+   "real": false,
+   "note": ""
+  },
+  {
+   "file": "python/app.py",
+   "line": 92,
+   "cwe": "330",
+   "real": true,
+   "note": ""
+  },
+  {
+   "file": "python/app.py",
+   "line": 96,
+   "cwe": "489",
+   "real": true,
+   "note": ""
+  },
+  {
+   "file": "node/package.json",
+   "line": 0,
+   "cwe": "1395",
+   "real": true,
+   "note": "lodash"
+  },
+  {
+   "file": "node/package.json",
+   "line": 0,
+   "cwe": "1395",
+   "real": true,
+   "note": "jsonwebtoken"
+  },
+  {
+   "file": "node/package.json",
+   "line": 0,
+   "cwe": "1395",
+   "real": true,
+   "note": "express"
+  },
+  {
+   "file": "python/requirements.txt",
+   "line": 0,
+   "cwe": "1395",
+   "real": true,
+   "note": "flask"
+  },
+  {
+   "file": "python/requirements.txt",
+   "line": 0,
+   "cwe": "1395",
+   "real": true,
+   "note": "PyYAML"
+  },
+  {
+   "file": "python/requirements.txt",
+   "line": 0,
+   "cwe": "1395",
+   "real": true,
+   "note": "requests"
+  }
+ ]
+}

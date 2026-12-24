@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://sarthakagiwal.github.io/codesentinel/sitemap.xml

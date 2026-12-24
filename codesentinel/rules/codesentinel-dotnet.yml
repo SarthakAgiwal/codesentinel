@@ -1,0 +1,665 @@
+# CodeSentinel rules for C# / ASP.NET (MVC, Core, Web Forms, WCF) - v0.17.
+# Built from the gaps found with IssueBlot.NET (a C# SAST test suite). Regex rules: they run on any machine.
+# Rules that cannot see where a value comes from are WARNING/INFO ("needs review"), never ERROR.
+rules:
+  # ======================================================================= web.config / .aspx settings
+  - id: codesentinel.aspnet.config-debug-or-trace-on
+    languages: [regex]
+    severity: WARNING
+    paths: {include: ["*.config", "*.aspx", "*.ascx", "*.master"]}
+    message: >-
+      Debug or trace mode is switched on. In production it shows stack traces, source paths and request data
+      (trace.axd) to visitors and slows the site. Set debug="false" and <trace enabled="false"/> (or
+      localOnly="true") for release; remove Trace="true" from the page directive.
+    metadata:
+      category: security
+      cwe: ["CWE-489: Active Debug Code"]
+      confidence: HIGH
+    pattern-either:
+      - pattern-regex: (?i)<compilation\b[^>]*\bdebug\s*=\s*"true"
+      - pattern-regex: (?i)<trace\b[^>]*\benabled\s*=\s*"true"
+      - pattern-regex: (?i)<%@\s*Page\b[^>]*\bTrace\s*=\s*"true"
+      - pattern-regex: (?i)<serviceDebug\b[^>]*\bincludeExceptionDetailInFaults\s*=\s*"true"
+
+  - id: codesentinel.aspnet.config-errors-shown
+    languages: [regex]
+    severity: WARNING
+    paths: {include: ["*.config"]}
+    message: >-
+      Detailed error pages are shown to every visitor (customErrors mode="Off"), revealing stack traces and
+      file paths. Use mode="RemoteOnly" or "On" with a friendly error page.
+    metadata:
+      category: security
+      cwe: ["CWE-209: Generation of Error Message Containing Sensitive Information"]
+      confidence: HIGH
+    pattern-regex: (?i)<customErrors\b[^>]*\bmode\s*=\s*"Off"
+
+  - id: codesentinel.aspnet.config-request-validation-off
+    languages: [regex]
+    severity: WARNING
+    paths: {include: ["*.config", "*.aspx", "*.ascx", "*.master", "*.cs"]}
+    message: >-
+      ASP.NET request validation is switched off, so HTML and script typed by users reaches the page
+      unchecked. Keep it on, and if one field really needs HTML, allow it for that field only
+      ([AllowHtml]) and sanitise it (e.g. HtmlSanitizer).
+    metadata:
+      category: security
+      cwe: ["CWE-79: Improper Neutralization of Input During Web Page Generation ('Cross-site Scripting')"]
+      confidence: MEDIUM
+    pattern-either:
+      - pattern-regex: (?i)\bvalidateRequest\s*=\s*"false"
+      - pattern-regex: (?i)\brequestValidationMode\s*=\s*"2\.0"
+      - pattern-regex: \[\s*ValidateInput\s*\(\s*false\s*\)\s*\]
+
+  - id: codesentinel.aspnet.config-viewstate-unprotected
+    languages: [regex]
+    severity: WARNING
+    paths: {include: ["*.config", "*.aspx", "*.ascx", "*.master"]}
+    message: >-
+      ViewState / event validation protection is switched off. Attackers can tamper with ViewState (with
+      enableViewStateMac="false" this can lead to remote code execution) or post values the page never
+      offered. Remove these attributes so the secure defaults apply.
+    metadata:
+      category: security
+      cwe: ["CWE-642: External Control of Critical State Data"]
+      confidence: HIGH
+    pattern-either:
+      - pattern-regex: (?i)\benableViewStateMac\s*=\s*"false"
+      - pattern-regex: (?i)\bviewStateEncryptionMode\s*=\s*"Never"
+      - pattern-regex: (?i)\benableEventValidation\s*=\s*"false"
+
+  - id: codesentinel.aspnet.config-cookies-unprotected
+    languages: [regex]
+    severity: WARNING
+    paths: {include: ["*.config"]}
+    message: >-
+      Cookies are allowed without HttpOnly or Secure (or roles are cached in a cookie). Scripts can read the
+      session cookie and it travels over plain HTTP. Use <httpCookies httpOnlyCookies="true"
+      requireSSL="true"/>, requireSSL="true" on <forms>, and do not cache roles in cookies.
+    metadata:
+      category: security
+      cwe: ["CWE-1004: Sensitive Cookie Without 'HttpOnly' Flag"]
+      confidence: HIGH
+    pattern-either:
+      - pattern-regex: (?i)<httpCookies\b[^>]*\b(?:httpOnlyCookies|requireSSL)\s*=\s*"false"
+      - pattern-regex: (?i)<forms\b[^>]*\brequireSSL\s*=\s*"false"
+      - pattern-regex: (?i)<roleManager\b[^>]*\bcacheRolesInCookie\s*=\s*"true"
+
+  - id: codesentinel.aspnet.config-forms-password-format
+    languages: [regex]
+    severity: ERROR
+    paths: {include: ["*.config"]}
+    message: >-
+      Forms-authentication passwords are stored in web.config in clear text or as an unsalted MD5/SHA-1 hash,
+      which can be read or cracked in seconds. Remove the <credentials> section and keep users in a database
+      with a slow salted hash (ASP.NET Identity PasswordHasher).
+    metadata:
+      category: security
+      cwe: ["CWE-256: Plaintext Storage of a Password"]
+      confidence: HIGH
+    pattern-regex: (?i)<credentials\b[^>]*\bpasswordFormat\s*=\s*"(?:Clear|MD5|SHA1)"
+
+  - id: codesentinel.aspnet.config-directory-browsing
+    languages: [regex]
+    severity: WARNING
+    paths: {include: ["*.config"]}
+    message: >-
+      Directory browsing is on: anyone can list the files in folders without a default page (backups, logs,
+      uploads). Set <directoryBrowse enabled="false"/>.
+    metadata:
+      category: security
+      cwe: ["CWE-548: Exposure of Information Through Directory Listing"]
+      confidence: HIGH
+    pattern-regex: (?i)<directoryBrowse\b[^>]*\benabled\s*=\s*"true"
+
+  - id: codesentinel.aspnet.config-error-log-public
+    languages: [regex]
+    severity: WARNING
+    paths: {include: ["*.config"]}
+    message: >-
+      ELMAH error logs (elmah.axd) are reachable from other computers. They contain stack traces, cookies and
+      form data of every error. Set allowRemoteAccess="false" or protect elmah.axd with authorisation.
+    metadata:
+      category: security
+      cwe: ["CWE-200: Exposure of Sensitive Information to an Unauthorized Actor"]
+      confidence: HIGH
+    pattern-regex: (?i)<security\b[^>]*\ballowRemoteAccess\s*=\s*"(?:1|yes|true)"
+
+  - id: codesentinel.wcf.metadata-published
+    languages: [regex]
+    severity: INFO
+    paths: {include: ["*.config", "*.cs"]}
+    message: >-
+      The WCF service publishes its metadata (WSDL) over HTTP/HTTPS, describing every operation to anyone.
+      Switch httpGetEnabled/httpsGetEnabled off in production.
+    metadata:
+      category: security
+      cwe: ["CWE-200: Exposure of Sensitive Information to an Unauthorized Actor"]
+      confidence: MEDIUM
+    pattern-either:
+      - pattern-regex: (?i)<serviceMetadata\b[^>]*\bhttps?GetEnabled\s*=\s*"true"
+      - pattern-regex: \.HttpsGetEnabled\s*=\s*true|\.HttpGetEnabled\s*=\s*true
+
+  - id: codesentinel.wcf.security-disabled
+    languages: [regex]
+    severity: WARNING
+    paths: {include: ["*.config"]}
+    message: >-
+      A WCF binding or certificate check is switched off (security mode None, certificateValidationMode
+      None/PeerTrust, revocationMode NoCheck, msmqAuthenticationMode None or principalPermissionMode None).
+      Messages can be read or forged, or any certificate is trusted. Use Transport or Message security and
+      ChainTrust with revocation checking.
+    metadata:
+      category: security
+      cwe: ["CWE-295: Improper Certificate Validation"]
+      confidence: MEDIUM
+    pattern-either:
+      - pattern-regex: (?i)\bcertificateValidationMode\s*=\s*"(?:None|PeerTrust|PeerOrChainTrust)"
+      - pattern-regex: (?i)\brevocationMode\s*=\s*"NoCheck"
+      - pattern-regex: (?i)<security\b[^>]*\bmode\s*=\s*"None"
+      - pattern-regex: (?i)\bmsmqAuthenticationMode\s*=\s*"None"
+      - pattern-regex: (?i)\bprincipalPermissionMode\s*=\s*"None"
+
+  - id: codesentinel.aspnet.config-insecure-compat-switch
+    languages: [regex]
+    severity: WARNING
+    paths: {include: ["*.config"]}
+    message: >-
+      This aspnet: compatibility switch turns off a security fix Microsoft shipped (legacy encryption or forms
+      tickets, relaxed URL/user-name/Unicode parsing, unlimited form keys, header checking off, ...). Remove it
+      unless a specific old client needs it, and document why.
+    metadata:
+      category: security
+      cwe: ["CWE-1188: Initialization of a Resource with an Insecure Default"]
+      confidence: HIGH
+    pattern-either:
+      - pattern-regex: (?i)<add\s+key\s*=\s*"aspnet:(?:UseLegacyEncryption|UseLegacyFormsAuthenticationTicketCompatibility|AllowRelaxedHttpUserName|AllowRelaxedRelativeUrl|JavaScriptDoNotEncodeAmpersand|ScriptResourceAllowNonJsFiles|UseHostHeaderForRequestUrl|AllowAnonymousImpersonation|AllowRelaxedUnicodeDecoding|AllowUtf7RequestContentEncoding|UseLegacyRequestUrlGeneration|UseLegacyMachineKeyEncryption)"\s+value\s*=\s*"true"
+      - pattern-regex: (?i)<add\s+key\s*=\s*"aspnet:(?:MaxHttpCollectionKeys|MaxJsonDeserializerMembers)"\s+value\s*=\s*"\s*(?:\d{5,}|[2-9]\d{3}|1\d{3})\s*"
+      - pattern-regex: (?i)\benableHeaderChecking\s*=\s*"false"
+
+  - id: codesentinel.aspnet.config-empty-password
+    languages: [regex]
+    severity: WARNING
+    paths: {include: ["*.config"]}
+    message: >-
+      A password or secret setting is empty. Either the real value is set somewhere less safe at deployment,
+      or the service really runs without a password. Provide it from a secrets store and make sure the account
+      has a strong password.
+    metadata:
+      category: security
+      cwe: ["CWE-258: Empty Password in Configuration File"]
+      confidence: MEDIUM
+    pattern-either:
+      - pattern-regex: (?i)<add\s+key\s*=\s*"[^"]*(?:password|passwd|pwd|secret)[^"]*"\s+value\s*=\s*"\s*"
+      - pattern-regex: (?i)<identity\b[^>]*\bpassword\s*=\s*"\s*"
+
+  # ======================================================================= Razor / Web Forms output
+  - id: codesentinel.aspnet.html-raw-request-data
+    languages: [regex]
+    severity: WARNING
+    paths: {include: ["*.cshtml", "*.razor", "*.vbhtml"]}
+    message: >-
+      @Html.Raw writes request data or ViewBag/ViewData/TempData into the page without HTML-encoding - a
+      cross-site scripting hole when the value comes from the user. Use @value (encoded automatically) or
+      sanitise with an allow-list HTML sanitiser first.
+    metadata:
+      category: security
+      cwe: ["CWE-79: Improper Neutralization of Input During Web Page Generation ('Cross-site Scripting')"]
+      confidence: MEDIUM
+    pattern-regex: \bHtml\.Raw\s*\(\s*(?:Context\.)?(?:Request|ViewBag|ViewData|TempData)\b
+
+  - id: codesentinel.aspnet.html-raw
+    languages: [regex]
+    severity: INFO
+    paths: {include: ["*.cshtml", "*.razor", "*.vbhtml"]}
+    message: >-
+      @Html.Raw writes this value without HTML-encoding. That is fine for HTML your own code builds, but if any
+      part comes from users (or from admins you do not fully trust) it is stored cross-site scripting. Check
+      where the value comes from; sanitise user HTML with an allow-list sanitiser (HtmlSanitizer).
+    metadata:
+      category: security
+      cwe: ["CWE-79: Improper Neutralization of Input During Web Page Generation ('Cross-site Scripting')"]
+      confidence: LOW
+    pattern-regex: \bHtml\.Raw\s*\(\s*(?!["@]|Json\.|JsonSerializer\.|Newtonsoft\.|JsonConvert\.|JavaScriptEncoder\.|HtmlEncoder\.|Url\.|T\s*\(|await\s|Html\.|\w*[Ff]ormatter\.|\w*[Ss]aniti[sz]|\w*[Bb]uilder\.ToString|string\.Join|string\.Format|(?:Context\.)?(?:Request|ViewBag|ViewData|TempData)\b)[\w.\[\]"'()]+
+
+  - id: codesentinel.webforms.control-text-from-request
+    languages: [regex]
+    severity: WARNING
+    paths: {include: ["*.cs", "*.vb"]}
+    message: >-
+      A Label/Literal shows a value from the request or a text box without encoding (reflected XSS).
+      Use HttpUtility.HtmlEncode(value) or set Mode="Encode" on the Literal.
+    metadata:
+      category: security
+      cwe: ["CWE-79: Improper Neutralization of Input During Web Page Generation ('Cross-site Scripting')"]
+      confidence: MEDIUM
+    pattern-regex: \.(?:Text|InnerHtml)\s*=\s*(?:Request(?:\.QueryString|\.Form|\.Params|\.Cookies)?\s*\[|(?:TextBox|txt|tb)\w*\.Text\s*;)
+
+  - id: codesentinel.webforms.client-script-from-input
+    languages: [regex]
+    severity: WARNING
+    paths: {include: ["*.cs", "*.vb"]}
+    message: >-
+      The page loads a script whose address is a variable. If it can come from the request, an attacker makes
+      the page load their JavaScript. Only register scripts from fixed paths in your own site.
+    metadata:
+      category: security
+      cwe: ["CWE-829: Inclusion of Functionality from Untrusted Control Sphere"]
+      confidence: MEDIUM
+    pattern-regex: \bRegisterClientScriptInclude\s*\([^;]*,\s*(?!")\w+\s*\)
+
+  # ======================================================================= injection
+  - id: codesentinel.csharp.file-path-built-from-strings
+    languages: [regex]
+    severity: WARNING
+    paths: {include: ["*.cs"]}
+    message: >-
+      A file path is built by joining a folder with a variable. A value like "..\..\web.config" or a full path
+      reads or writes any file the site can reach. Take only the file name (Path.GetFileName), then check that
+      Path.GetFullPath(result) still starts with the intended folder.
+    metadata:
+      category: security
+      cwe: ["CWE-22: Improper Limitation of a Pathname to a Restricted Directory ('Path Traversal')"]
+      confidence: MEDIUM
+    pattern-either:
+      - pattern-regex: \b(?:System\.IO\.)?(?:File\.(?:Read\w*|Write\w*|Append\w*|Open\w*|Delete|Copy|Move|Exists)|Directory\.(?:GetFiles|Delete|EnumerateFiles)|new\s+(?:FileStream|StreamReader|StreamWriter|FileInfo|FilePathResult)|PhysicalFile|PhysicalFileResult|File)\s*\(\s*@?"[^"\n]*"\s*\+\s*(?!Path\.GetFileName)\w
+      - pattern-regex: \bnew\s+FilePathResult\s*\(\s*(?!@?")\w+
+
+  - id: codesentinel.csharp.upload-saved-with-client-name
+    languages: [regex]
+    severity: WARNING
+    paths: {include: ["*.cs"]}
+    message: >-
+      An uploaded file is saved under the name the browser sent (or a path from it). An attacker can upload
+      "shell.aspx" into the web folder or use "..\" to overwrite files. Generate your own file name
+      (Guid.NewGuid()), check the extension against an allow-list and save outside the web root.
+    metadata:
+      category: security
+      cwe: ["CWE-434: Unrestricted Upload of File with Dangerous Type"]
+      confidence: MEDIUM
+    pattern-either:
+      - pattern-regex: (?:Path\.Combine|MapPath|File\.\w+|new\s+FileStream)\s*\([^;\n]*(?:\+\s*|,\s*)\w+\.(?:PostedFile\.)?FileName\b
+      - pattern-regex: \b(?:file|postedFile|uploadedFile|uploadFile|upload|httpPostedFile|\w*PostedFile)\.SaveAs\s*\(\s*\w
+
+  - id: codesentinel.csharp.ldap-query-from-input
+    languages: [regex]
+    severity: WARNING
+    paths: {include: ["*.cs"]}
+    message: >-
+      An LDAP / Active Directory search filter or path is built from a variable. Characters like *)(|& let a
+      user change the query and list or log in as other accounts. Escape the value (RFC 4515: \2a \28 \29 \5c
+      \00) or look the user up by a fixed attribute.
+    metadata:
+      category: security
+      cwe: ["CWE-90: Improper Neutralization of Special Elements used in an LDAP Query ('LDAP Injection')"]
+      confidence: MEDIUM
+    pattern-either:
+      - pattern-regex: \bnew\s+DirectorySearcher\s*\([^;]*?(?:\+\s*\w|(?<![\w"])(?!new\b)[a-z]\w*\s*\)|Console\.ReadLine)
+      - pattern-regex: \.Filter\s*=\s*[^;]*\+\s*\w
+      - pattern-regex: \bnew\s+DirectoryEntry\s*\(\s*"LDAP://[^"]*"\s*\+
+
+  - id: codesentinel.csharp.ssrf-url-variable
+    languages: [regex]
+    severity: INFO
+    paths: {include: ["*.cs"]}
+    message: >-
+      The server opens a URL held in a variable. If any part comes from the request, attackers can make the
+      server call internal systems (http://169.254.169.254/, http://localhost/admin) - server-side request
+      forgery. Allow only known hosts and block private and link-local addresses.
+    metadata:
+      category: security
+      cwe: ["CWE-918: Server-Side Request Forgery (SSRF)"]
+      confidence: LOW
+    pattern-either:
+      - pattern-regex: \b(?:WebRequest|HttpWebRequest)\.Create\s*\(\s*(?!@?")\w
+      - pattern-regex: (?<![Ff]ile)\.(?:DownloadString|DownloadData|DownloadFile|OpenRead|UploadString)(?:Async)?\s*\(\s*(?!@?"|new\s+Uri\s*\(\s*")\w
+      - pattern-regex: \.BaseAddress\s*=\s*(?:new\s+Uri\s*\(\s*)?(?!@?"https?://[^"+]*"\s*;)[^;\n]*(?:\+\s*\w|^\s*\w+\s*;|\b(?:input|url|uri|target|address)\b)
+      - pattern-regex: \bnew\s+HttpRequestMessage\s*\([^,;]*,\s*(?!@?")\w+\s*\)
+
+  - id: codesentinel.csharp.connection-string-built-from-strings
+    languages: [regex]
+    severity: WARNING
+    paths: {include: ["*.cs"]}
+    message: >-
+      A database connection string is built by joining text. A value with ";" can add settings (another server,
+      Integrated Security=true). Use SqlConnectionStringBuilder and assign each value to its property.
+    metadata:
+      category: security
+      cwe: ["CWE-99: Improper Control of Resource Identifiers ('Resource Injection')"]
+      confidence: MEDIUM
+    pattern-regex: (?i)(?:new\s+\w*Connection\s*\(|\.ConnectionString\s*=)\s*"[^"\n]*(?:data source|server|password|user id)=[^"\n]*"\s*\+
+
+  - id: codesentinel.csharp.query-built-from-strings
+    languages: [regex]
+    severity: ERROR
+    paths: {include: ["*.cs"]}
+    message: >-
+      A database or search query (HQL, XPath, Windows Search, raw EF SQL) is built by joining a variable into
+      the text. A user can change what the query does. Use parameters (session.CreateQuery with
+      SetParameter, XPathExpression with variables, FromSqlInterpolated / parameters in EF).
+    metadata:
+      category: security
+      cwe: ["CWE-89: Improper Neutralization of Special Elements used in an SQL Command ('SQL Injection')"]
+      confidence: MEDIUM
+    pattern-either:
+      - pattern-regex: \.(?:CreateQuery|CreateSQLQuery|FromSqlRaw|ExecuteSqlRaw|ExecuteSqlCommand|SqlQuery)\s*\(\s*\$?"[^"\n]*"\s*\+\s*\w
+      - pattern-regex: \.(?:FromSqlRaw|ExecuteSqlRaw|SqlQuery)\s*\(\s*\$"[^"\n]*\{
+      - pattern-regex: (?i)\bQueryText\s*=\s*"select[^"\n]*"\s*\+\s*\w
+      - pattern-regex: (?i)"\s*//?[\w/\[\]@]*\[[^"\n]*='"\s*\+\s*\w
+
+  - id: codesentinel.csharp.xml-or-json-written-raw
+    languages: [regex]
+    severity: WARNING
+    paths: {include: ["*.cs"]}
+    message: >-
+      XML or JSON is written as raw text with a variable joined in. A value containing < > " or { } changes the
+      document's structure (XML / JSON injection). Use WriteElementString / WriteValue (they escape) instead of
+      WriteRaw / WriteRawValue.
+    metadata:
+      category: security
+      cwe: ["CWE-91: XML Injection (aka Blind XPath Injection)"]
+      confidence: MEDIUM
+    pattern-regex: \.WriteRaw(?:Value)?\s*\([^;]*\+\s*\w
+
+  - id: codesentinel.csharp.log-message-built-from-strings
+    languages: [regex]
+    severity: INFO
+    paths: {include: ["*.cs"]}
+    message: >-
+      A log message is built by joining a variable. Line breaks in the value let a user forge extra log lines
+      and hide an attack. Use structured logging templates - logger.LogWarning("Failed login for {User}", user)
+      - which keep the value separate.
+    metadata:
+      category: security
+      cwe: ["CWE-117: Improper Output Neutralization for Logs"]
+      confidence: LOW
+    pattern-regex: \b(?:_?logger|_?log|Log)\.(?:Warn|Info|Error|Debug|Fatal|Trace|Warning|Information|Critical|LogWarning|LogInformation|LogError|LogDebug|LogCritical|LogTrace)\s*\(\s*\$?"[^"\n]*"\s*\+\s*\w
+
+  - id: codesentinel.csharp.code-loaded-from-input
+    languages: [regex]
+    severity: WARNING
+    paths: {include: ["*.cs"]}
+    message: >-
+      Code is compiled, loaded or run from a value that may come from outside (assembly path, type name, Razor
+      template, C# source). That lets an attacker run their own code on the server. Load only known assemblies
+      and types from a fixed allow-list; never compile user-supplied templates or source.
+    metadata:
+      category: security
+      cwe: ["CWE-94: Improper Control of Generation of Code ('Code Injection')"]
+      confidence: MEDIUM
+    pattern-either:
+      - pattern-regex: \bAssembly\.(?:LoadFile|LoadFrom|Load|UnsafeLoadFrom)\s*\(\s*(?!@?"|typeof)\w
+      - pattern-regex: \.ExecuteAssembly\s*\(
+      - pattern-regex: \.CompileAssemblyFrom(?:Source|File)\s*\(
+      - pattern-regex: \bEngine\.Razor\.(?:RunCompile|Compile|AddTemplate)\s*\(\s*(?!@?")\w
+      - pattern-regex: \bType\.GetType\s*\(\s*(?!@?"|typeof)\w+\s*\)
+
+  - id: codesentinel.csharp.process-filename-from-variable
+    languages: [regex]
+    severity: WARNING
+    paths: {include: ["*.cs"]}
+    message: >-
+      The program to start is chosen by a variable. If it can come from a user, they run any program on the
+      server. Start only fixed program paths and pass user values as separate, validated arguments.
+    metadata:
+      category: security
+      cwe: ["CWE-78: Improper Neutralization of Special Elements used in an OS Command ('OS Command Injection')"]
+      confidence: MEDIUM
+    pattern-either:
+      - pattern-regex: \b(?:\w*[Ss]tartInfo|psi|processInfo|procInfo)\.FileName\s*=\s*(?!@?"|Path\.Combine\s*\(\s*AppContext|Environment\.)[\w.]+(?:\(\))?\s*;
+      - pattern-regex: \bnew\s+ProcessStartInfo\s*\(\s*(?!@?")[\w.]+\s*[,)]
+
+  # ======================================================================= crypto & passwords
+  - id: codesentinel.csharp.weak-cipher-mode-or-key
+    languages: [regex]
+    severity: WARNING
+    paths: {include: ["*.cs"]}
+    message: >-
+      Weak encryption settings: ECB mode reveals patterns in the data, RSA with PKCS#1 v1.5 padding
+      (Encrypt(data, false)) is open to padding-oracle attacks, and RSA keys under 2048 bits can be broken.
+      Use AesGcm for data, RSA-OAEP (RSAEncryptionPadding.OaepSHA256) and 2048+ bit keys.
+    metadata:
+      category: security
+      cwe: ["CWE-327: Use of a Broken or Risky Cryptographic Algorithm"]
+      confidence: HIGH
+    pattern-either:
+      - pattern-regex: \bCipherMode\.ECB\b
+      - pattern-regex: \.Encrypt\s*\([^;]*,\s*false\s*\)
+      - pattern-regex: \bnew\s+(?:RSACryptoServiceProvider|DSACryptoServiceProvider)\s*\(\s*(?:384|512|768|1024)\s*\)
+      - pattern-regex: \bRSA\.Create\s*\(\s*(?:384|512|768|1024)\s*\)
+      - pattern-regex: \.KeySize\s*=\s*(?:384|512|768|1024)\s*;
+
+  - id: codesentinel.csharp.obsolete-cipher-class
+    languages: [regex]
+    severity: INFO
+    paths: {include: ["*.cs"]}
+    message: >-
+      RijndaelManaged / AesManaged / AesCryptoServiceProvider are obsolete (SYSLIB0021/0022) and default to CBC
+      without authentication, so tampered data is not detected. Use AesGcm (or Aes with an HMAC over the
+      ciphertext).
+    metadata:
+      category: security
+      cwe: ["CWE-327: Use of a Broken or Risky Cryptographic Algorithm"]
+      confidence: LOW
+    pattern-regex: \bnew\s+(?:RijndaelManaged|AesManaged|AesCryptoServiceProvider)\b
+
+  - id: codesentinel.csharp.weak-hmac-or-user-hash
+    languages: [regex]
+    severity: WARNING
+    paths: {include: ["*.cs"]}
+    message: >-
+      HMAC-MD5 / HMAC-SHA1 are outdated, and HashAlgorithm.Create(name) lets a caller pick a weak algorithm.
+      Use HMACSHA256 or better, and a fixed algorithm.
+    metadata:
+      category: security
+      cwe: ["CWE-328: Use of Weak Hash"]
+      confidence: MEDIUM
+    pattern-either:
+      - pattern-regex: \bnew\s+HMAC(?:MD5|SHA1|RIPEMD160)\s*\(
+      - pattern-regex: \bHashAlgorithm\.Create\s*\(\s*(?!@?"SHA(?:256|384|512)")\w
+
+  - id: codesentinel.csharp.weak-password-hash-iterations
+    languages: [regex]
+    severity: WARNING
+    paths: {include: ["*.cs"]}
+    message: >-
+      Rfc2898DeriveBytes (PBKDF2) is used with too few iterations, a variable iteration count, or the default
+      SHA-1. Password guesses become cheap. Use Rfc2898DeriveBytes.Pbkdf2(password, salt, 600000,
+      HashAlgorithmName.SHA256, 32) - or ASP.NET Identity's PasswordHasher.
+    metadata:
+      category: security
+      cwe: ["CWE-916: Use of Password Hash With Insufficient Computational Effort"]
+      confidence: MEDIUM
+    pattern-either:
+      - pattern-regex: \bnew\s+Rfc2898DeriveBytes\s*\([^;]*,\s*(?:[1-9]\d{0,4}|[a-zA-Z_]\w*)\s*(?:\)|,\s*HashAlgorithmName\.(?:MD5|SHA1))
+      - pattern-regex: \bnew\s+Rfc2898DeriveBytes\s*\(\s*[^,;]+,\s*[^,;]+\s*\)
+
+  - id: codesentinel.csharp.certificate-check-bypassed
+    languages: [regex]
+    severity: WARNING
+    paths: {include: ["*.cs"]}
+    message: >-
+      Server certificate validation is replaced by custom code. If it returns true (or ignores errors) any
+      attacker on the network can impersonate the server. Remove the callback, or only accept a pinned
+      certificate thumbprint.
+    metadata:
+      category: security
+      cwe: ["CWE-295: Improper Certificate Validation"]
+      confidence: MEDIUM
+    pattern-either:
+      - pattern-regex: \bServerCertificateValidationCallback\s*\+?=
+      - pattern-regex: \bServerCertificateCustomValidationCallback\s*=
+      - pattern-regex: \bDangerousAcceptAnyServerCertificateValidator\b
+
+  - id: codesentinel.csharp.insecure-deserializer
+    languages: [regex]
+    severity: ERROR
+    paths: {include: ["*.cs"]}
+    message: >-
+      This serializer can create any .NET type named in the data, so untrusted input leads to remote code
+      execution (BinaryFormatter, NetDataContractSerializer, LosFormatter, ObjectStateFormatter, SoapFormatter,
+      BinaryMessageFormatter, Json.NET TypeNameHandling, JavaScriptSerializer with a type resolver). Use
+      System.Text.Json or DataContractSerializer with known types.
+    metadata:
+      category: security
+      cwe: ["CWE-502: Deserialization of Untrusted Data"]
+      confidence: HIGH
+    pattern-either:
+      - pattern-regex: \bnew\s+(?:BinaryFormatter|NetDataContractSerializer|LosFormatter|ObjectStateFormatter|SoapFormatter|BinaryMessageFormatter)\s*\(
+      - pattern-regex: \bTypeNameHandling\s*=\s*TypeNameHandling\.(?!None)\w+
+      - pattern-regex: \bnew\s+JavaScriptSerializer\s*\(\s*new\s+SimpleTypeResolver
+      - pattern-regex: \bnew\s+XmlSerializer\s*\(\s*Type\.GetType\s*\(
+
+  # ======================================================================= identity & request handling
+  - id: codesentinel.aspnet.weak-password-or-lockout-policy
+    languages: [regex]
+    severity: WARNING
+    paths: {include: ["*.cs"]}
+    message: >-
+      The password or lock-out policy is weak (short passwords, no lock-out after failed logins). Attackers can
+      guess passwords online. Require at least 8-12 characters and enable lock-out (shouldLockout: true /
+      lockoutOnFailure: true).
+    metadata:
+      category: security
+      cwe: ["CWE-521: Weak Password Requirements"]
+      confidence: MEDIUM
+    pattern-either:
+      - pattern-regex: \bRequiredLength\s*=\s*[0-7]\b
+      - pattern-regex: \bUserLockoutEnabledByDefault\s*=\s*false
+      - pattern-regex: \b(?:shouldLockout|lockoutOnFailure)\s*:\s*false
+
+  - id: codesentinel.aspnet.cors-any-origin
+    languages: [regex]
+    severity: WARNING
+    paths: {include: ["*.cs"]}
+    message: >-
+      CORS allows every website ("*" / AllowAnyOrigin). Any site a user visits can call this API from their
+      browser. List the exact origins that need access.
+    metadata:
+      category: security
+      cwe: ["CWE-942: Permissive Cross-domain Policy with Untrusted Domains"]
+      confidence: MEDIUM
+    pattern-either:
+      - pattern-regex: \[\s*EnableCors\s*\(\s*(?:origins\s*:\s*)?"\*"
+      - pattern-regex: \.AllowAnyOrigin\s*\(\s*\)
+      - pattern-regex: \.SetIsOriginAllowed\s*\(\s*\w+\s*=>\s*true\s*\)
+
+  - id: codesentinel.aspnet.cookie-value-from-input
+    languages: [regex]
+    severity: INFO
+    paths: {include: ["*.cs"]}
+    message: >-
+      A cookie is set to a value that may come from the user. Line breaks or ";" in it can add headers or
+      cookies (response splitting / cookie injection). Encode the value (Uri.EscapeDataString) or store an ID
+      instead of the user's text.
+    metadata:
+      category: security
+      cwe: ["CWE-113: Improper Neutralization of CRLF Sequences in HTTP Headers ('HTTP Request/Response Splitting')"]
+      confidence: LOW
+    pattern-regex: \bnew\s+(?:HttpCookie|CookieHeaderValue|Cookie)\s*\(\s*"[^"]*"\s*,\s*(?!"|string\.Empty)[\w.]*(?:person|user|name|input|request|model|query|form|value)\w*(?:\.\w+)*\s*\)
+
+  - id: codesentinel.aspnet.client-ip-from-header
+    languages: [regex]
+    severity: INFO
+    paths: {include: ["*.cs"]}
+    message: >-
+      The client address is read from X-Forwarded-For (or a similar header) that any client can set. Do not use
+      it for security decisions or rate limits unless it is set by your own proxy (ForwardedHeadersOptions with
+      KnownProxies).
+    metadata:
+      category: security
+      cwe: ["CWE-348: Use of Less Trusted Source"]
+      confidence: MEDIUM
+    pattern-regex: (?i)Headers\s*\[\s*"(?:X-Forwarded-For|X-Real-IP|X-Client-IP|True-Client-IP)"\s*\]
+
+  - id: codesentinel.aspnet.xss-protection-disabled
+    languages: [regex]
+    severity: INFO
+    paths: {include: ["*.cs", "*.config"]}
+    message: >-
+      A security header is switched off in code or config (X-XSS-Protection: 0 is fine on modern browsers only
+      when a Content-Security-Policy is set). Make sure a strict Content-Security-Policy is sent instead.
+    metadata:
+      category: security
+      cwe: ["CWE-693: Protection Mechanism Failure"]
+      confidence: LOW
+    pattern-regex: (?i)"X-XSS-Protection"\s*,\s*"0"
+
+  - id: codesentinel.aspnet.redirect-to-variable
+    languages: [regex]
+    severity: WARNING
+    paths: {include: ["*.cs"]}
+    message: >-
+      The page redirects to an address held in a variable. If it comes from the request, attackers send links on
+      your domain that land on their site (open redirect). Use LocalRedirect / Url.IsLocalUrl(url) or an
+      allow-list.
+    metadata:
+      category: security
+      cwe: ["CWE-601: URL Redirection to Untrusted Site ('Open Redirect')"]
+      confidence: MEDIUM
+    pattern-either:
+      - pattern-regex: \bResponse\.Redirect\s*\(\s*(?!@?"|Url\.|Request\.ApplicationPath|FormsAuthentication\.)[\w.]+(?:\s*\+\s*\w+)?\s*[,)]
+      - pattern-regex: \bResponse\.Redirect\s*\(\s*Request\.Url\.Authority\s*\+
+
+  # ======================================================================= user input passed straight into a dangerous call
+  # The value comes directly from the user (request, query string, form, header, cookie, console) - no doubt
+  # about where it comes from, so these are high confidence.
+  - id: codesentinel.webforms.request-written-to-page
+    languages: [regex]
+    severity: ERROR
+    paths: {include: ["*.aspx", "*.ascx", "*.master", "*.asp", "*.cshtml"]}
+    message: >-
+      Request data is written straight into the page with <%= %> (no HTML-encoding) - reflected cross-site
+      scripting. Use <%: value %> (encodes automatically) or HttpUtility.HtmlEncode(value).
+    metadata:
+      category: security
+      cwe: ["CWE-79: Improper Neutralization of Input During Web Page Generation ('Cross-site Scripting')"]
+      confidence: HIGH
+    pattern-regex: <%=\s*(?:Request|HttpContext\.Current\.Request|Context\.Request)\b
+
+  - id: codesentinel.csharp.user-input-to-file-path
+    languages: [regex]
+    severity: ERROR
+    paths: {include: ["*.cs"]}
+    message: >-
+      A file is opened with a path typed by the user. They can read or overwrite any file the program can reach
+      ("..\..\web.config", "C:\Windows\..."). Accept only a file name, check it against an allow-list and keep
+      it inside a fixed folder (Path.GetFullPath(...).StartsWith(folder)).
+    metadata:
+      category: security
+      cwe: ["CWE-22: Improper Limitation of a Pathname to a Restricted Directory ('Path Traversal')"]
+      confidence: HIGH
+    pattern-regex: \b(?:File\.\w+|Directory\.\w+|new\s+(?:FileStream|StreamReader|StreamWriter|FileInfo|DirectoryInfo)|PhysicalFile|Server\.MapPath)\s*\(\s*(?:(?:System\.)?Console\.ReadLine\s*\(\)|(?:HttpContext\.Current\.)?Request(?:\.Unvalidated)?(?:\.QueryString|\.Form|\.Params|\.Headers|\.Cookies)?\s*\[|Request\.Query\s*\[)
+
+  - id: codesentinel.csharp.user-input-to-command
+    languages: [regex]
+    severity: ERROR
+    paths: {include: ["*.cs"]}
+    message: >-
+      A program name or command-line arguments are taken straight from the user, who can then run any command
+      on the server. Start a fixed program, pass each argument through ArgumentList, and check values against
+      an allow-list.
+    metadata:
+      category: security
+      cwe: ["CWE-78: Improper Neutralization of Special Elements used in an OS Command ('OS Command Injection')"]
+      confidence: HIGH
+    pattern-either:
+      - pattern-regex: \b(?:Process\.Start|new\s+ProcessStartInfo)\s*\([^;]*(?:(?:System\.)?Console\.ReadLine\s*\(\)|Request(?:\.QueryString|\.Form|\.Params)?\s*\[|Request\.Query\s*\[)
+      - pattern-regex: \.(?:Arguments|FileName)\s*=\s*(?:(?:System\.)?Console\.ReadLine\s*\(\)|Request(?:\.QueryString|\.Form|\.Params)?\s*\[|Request\.Query\s*\[)
+
+  - id: codesentinel.csharp.ef-query-from-variable
+    languages: [regex]
+    severity: WARNING
+    paths: {include: ["*.cs"]}
+    message: >-
+      An Entity SQL / dynamic LINQ / migration SQL statement is built from a variable. If any part comes from a
+      user they can change the query. Use LINQ with parameters, or ObjectParameter / SqlParameter values.
+    metadata:
+      category: security
+      cwe: ["CWE-89: Improper Neutralization of Special Elements used in an SQL Command ('SQL Injection')"]
+      confidence: MEDIUM
+    pattern-either:
+      - pattern-regex: \.CreateQuery<\w+>\s*\(\s*(?!@?")\w
+      - pattern-regex: \bnew\s+ObjectQuery<\w+>\s*\(\s*(?!@?")\w
+      - pattern-regex: \bSql\s*=\s*@?"[^"\n]*"\s*\+\s*\w
+      - pattern-regex: \bnew\s+ObjectContext\s*\(\s*"[^"\n]*"\s*\+
